@@ -268,8 +268,10 @@ static int parse_rwx(const char* str, mfu_perms* p)
     p->write           = 0;
     p->execute         = 0;
     p->capital_execute = 0;
+    p->setid           = 0;
+    p->sticky          = 0;
 
-    /* set all of the r, w, x, and X flags if valid characters */
+    /* set all of the r, w, x, X, s, and t flags if valid characters */
     do {
         /* set flag based on current character */
         if (str[0] == 'r') {
@@ -283,6 +285,12 @@ static int parse_rwx(const char* str, mfu_perms* p)
         }
         else if (str[0] == 'X') {
             p->capital_execute = 1;
+        }
+        else if (str[0] == 's') {
+            p->setid = 1;
+        }
+        else if (str[0] == 't') {
+            p->sticky = 1;
         }
         else if (str[0] == '\0') {
             break;
@@ -722,6 +730,9 @@ static void set_symbolic_bits(const mfu_perms* p, mfu_filetype type, mode_t mask
                     *mode |= S_IXUSR;
                 }
             }
+            if (p->setid) {
+                *mode |= S_ISUID;
+            }
         }
         else {
             /* minus, turn bits off */
@@ -741,6 +752,9 @@ static void set_symbolic_bits(const mfu_perms* p, mfu_filetype type, mode_t mask
                 if (type == MFU_TYPE_DIR) {
                     *mode &= ~S_IXUSR;
                 }
+            }
+            if (p->setid) {
+                *mode &= ~S_ISUID;
             }
         }
     }
@@ -773,6 +787,9 @@ static void set_symbolic_bits(const mfu_perms* p, mfu_filetype type, mode_t mask
                     *mode |= S_IXGRP;
                 }
             }
+            if (p->setid) {
+                *mode |= S_ISGID;
+            }
         }
         else {
             /* minus, turn bits off */
@@ -788,6 +805,9 @@ static void set_symbolic_bits(const mfu_perms* p, mfu_filetype type, mode_t mask
             if (p->capital_execute) {
                 /* g-X: always disable group execute */
                 *mode &= ~S_IXGRP;
+            }
+            if (p->setid) {
+                *mode &= ~S_ISGID;
             }
         }
     }
@@ -810,6 +830,9 @@ static void set_symbolic_bits(const mfu_perms* p, mfu_filetype type, mode_t mask
                     *mode |= S_IXOTH;
                 }
             }
+            if (p->sticky) {
+                *mode |= S_ISVTX;
+            }
         }
         else {
             /* minus, turn bits off */
@@ -825,6 +848,9 @@ static void set_symbolic_bits(const mfu_perms* p, mfu_filetype type, mode_t mask
             /* o-X: always disable other execute */
             if (p->capital_execute) {
                 *mode &= ~S_IXOTH;
+            }
+            if (p->sticky) {
+                *mode &= ~S_ISVTX;
             }
         }
     }
