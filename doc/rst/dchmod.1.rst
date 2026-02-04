@@ -37,7 +37,7 @@ OPTIONS
 
    The mode to apply to each item. MODE may be octal or symbolic syntax
    similar to :manpage:`chmod(1)`. In symbolic notation, "ugoa" are supported
-   as are "rwxX". As with chmod, if no leading letter "ugoa" is provided,
+   as are "rwxXst". As with chmod, if no leading letter "ugoa" is provided,
    mode bits are combined with umask to determine the actual mode.
 
 .. option:: -f, --force
