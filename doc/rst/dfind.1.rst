@@ -34,6 +34,12 @@ OPTIONS
    Must be used with the --output option. Write processed list of files to
    FILE in ascii text format.
 
+.. option:: --no-usrgrp
+
+   Skip resolution of uid and gid to user and group names, reporting the
+   numeric id in place of the name. Cannot be used with --user or --group,
+   which match on the resolved name.
+
 .. option:: -v, --verbose
 
    Run in verbose mode.

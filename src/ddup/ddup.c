@@ -191,6 +191,10 @@ int main(int argc, char** argv)
     /* pointer to mfu_walk_opts */
     mfu_walk_opts_t* walk_opts = mfu_walk_opts_new();
 
+    /* ddup never resolves uid/gid to user/group names, so skip building
+     * the name cache to avoid the getpwent/getgrent scan and broadcast */
+    walk_opts->skip_usrgrp = 1;
+
     mfu_debug_level = MFU_LOG_VERBOSE;
 
     bool open_noatime = false;
