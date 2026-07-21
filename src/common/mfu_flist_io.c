@@ -844,6 +844,9 @@ static void read_cache_binary(
     mfu_flist_usrgrp_create_map(&flist->users, flist->user_id2name);
     mfu_flist_usrgrp_create_map(&flist->groups, flist->group_id2name);
 
+    flist->have_users = 1;
+    flist->have_groups = 1;
+
     *outdisp = disp;
     return;
 }
