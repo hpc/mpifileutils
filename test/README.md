@@ -79,6 +79,7 @@ TEST_TMPDIR=/path/on/shared/filesystem/test-tmp \
 MPIEXEC_EXECUTABLE=/path/to/mpiexec \
 MPIEXEC_NUMPROC_FLAG=-n \
 MPIEXEC_MAX_NUMPROCS=4 \
+TEST_DATA_DIR=/path/to/mpifileutils/test/executable/data \
 python3 -m unittest -v "tests/root_required_tests.py"
 ```
 
