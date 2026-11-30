@@ -32,7 +32,7 @@ static void print_usage(void)
     printf("\n");
     printf("Options:\n");
     printf("      --open-noatime   - open files with O_NOATIME\n");
-    printf("  -d, --debug <DEBUG>  - set verbosity, one of: fatal,err,warn,info,dbg\n");
+    /* printf("  -d, --debug <DEBUG>  - set verbosity, one of: fatal,err,warn,info,dbg\n"); */
     printf("  -v, --verbose        - verbose output\n");
     printf("  -q, --quiet          - quiet output\n");
     printf("  -h, --help           - print usage\n");
@@ -197,7 +197,7 @@ int main(int argc, char** argv)
 
     static struct option long_options[] = {
         {"open-noatime", 0, 0, 'U'},
-        {"debug",    0, 0, 'd'},
+        {"debug",    1, 0, 'd'},
         {"verbose",  0, 0, 'v'},
         {"quiet",    0, 0, 'q'},
         {"help",     0, 0, 'h'},
@@ -261,6 +261,7 @@ int main(int argc, char** argv)
                               "recognized. Defaulting to "
                               "`info'.", optarg);
             }
+            break;
         case 'h':
             usage = 1;
             help  = 1;

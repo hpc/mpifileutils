@@ -24,10 +24,6 @@ OPTIONS
 
    Open files with O_NOATIME flag, if possible.
 
-.. option:: -d, --debug LEVEL
-
-   Set verbosity level.  LEVEL can be one of: fatal, err, warn, info, dbg.
-
 .. option:: -v, --verbose
 
    Run in verbose mode.
