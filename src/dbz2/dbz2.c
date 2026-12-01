@@ -34,7 +34,7 @@ static void print_usage(void)
     printf("Usage: dbz2 [options] <source>\n");
     printf("\n");
     printf("Options:\n");
-    printf("  -c, --compress         - compress file\n");
+    printf("  -z, --compress         - compress file\n");
     printf("  -d, --decompress       - decompress file\n");
     printf("  -k, --keep             - keep existing input file\n");
     printf("  -f, --force            - overwrite output file\n");
