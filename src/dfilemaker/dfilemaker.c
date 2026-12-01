@@ -259,28 +259,28 @@ void fillbuff(int* ibuff, size_t nwds, filltype_t ft)
     switch (ft)
     {
         case ft_random:
-          for (i = 0; i < nwds; i++) {
-            ibuff[i] = rand();
-          }
-          break;
+            for (i = 0; i < nwds; i++) {
+                ibuff[i] = rand();
+            }
+            break;
         case ft_true:
-          for (i = 0; i < nwds; i++) {
-            ibuff[i] = 0xFFFFFFFF;
-          }
-          break;
+            for (i = 0; i < nwds; i++) {
+                ibuff[i] = 0xFFFFFFFF;
+            }
+            break;
         case ft_false:
-          for (i = 0; i < nwds; i++) {
-            ibuff[i] = 0x00000000;
-          }
-          break;
+            for (i = 0; i < nwds; i++) {
+                ibuff[i] = 0x00000000;
+            }
+            break;
         case ft_alternate:
-          for (i = 0; i < nwds; i++) {
-            ibuff[i] = 0xAAAAAAAA;
-          }
-          break;
+            for (i = 0; i < nwds; i++) {
+                ibuff[i] = 0xAAAAAAAA;
+            }
+            break;
         default:
-          MFU_LOG(MFU_LOG_ERR,"Invalid filltype=%d", ft);
-          break;
+            MFU_LOG(MFU_LOG_ERR,"Invalid filltype=%d", ft);
+            break;
     }
 }
 
@@ -545,7 +545,7 @@ void lnamunsort(char** buff, char** tarray, int* lind, int nitems)
 /*---------------------------------------------------------------------
 *  shortopts below are followed by a colon if they take an argument
 *---------------------------------------------------------------------*/
-static char *short_options = "i:f:d:n:s:vh";
+static char *short_options = "i:f:d:n:s:vqh";
 static struct option long_options[] = {
     {"seed",     1, 0, 'i'},
     {"fill",     1, 0, 'f'},
@@ -553,6 +553,7 @@ static struct option long_options[] = {
     {"nitems",   1, 0, 'n'},
     {"size",     1, 0, 's'},
     {"verbose",  0, 0, 'v'},
+    {"quiet",    0, 0, 'q'},
     {"help",     0, 0, 'h'},
     {0, 0, 0, 0}
 };
@@ -573,7 +574,8 @@ static void print_usage(void)
     printf("  -d, --depth=*min*-*max*   - directory depth, integers min and max\n");
     printf("  -n, --nitems=*min*-*max*  - number of items, integers min and max (subs for -r and -w)\n");
     printf("  -s, --size=*min*-*max*    - file size, integers min and max followed by MB or GB\n");
-    printf("  -v, --verbose             - increase verbosity of output; default is INFO\n");
+    printf("  -v, --verbose             - verbose output\n");
+    printf("  -q, --quiet               - quiet output\n");
     printf("  -h, --help                - print usage\n");
     printf("\n");
     printf("For more information see https://mpifileutils.readthedocs.io.\n");
@@ -585,10 +587,10 @@ static void print_usage(void)
 /*-----------------------------------------------------------------*/
 void mmparse(char* optarg,char** minterm,char** maxterm)
 {
-      char delim[5]="-\n";
-      //printf("optarg = %s\n",optarg);
-      *minterm=strtok(optarg,delim);
-      *maxterm=strtok(0,delim);
+    char delim[5]="-\n";
+    //printf("optarg = %s\n",optarg);
+    *minterm=strtok(optarg,delim);
+    *maxterm=strtok(0,delim);
 }
 
 /*****************************************************************
@@ -660,7 +662,7 @@ int main(int narg, char** arg)
     MPI_Init(&narg, &arg);
     DTCMP_Init();
     mfu_init();
-    mfu_debug_level = MFU_LOG_WARN;
+    mfu_debug_level = MFU_LOG_VERBOSE;
 
     int rank, nrank;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
@@ -668,126 +670,128 @@ int main(int narg, char** arg)
     MPI_Datatype dirname_type;
     MPI_Datatype tname_type;
 
-   /*---------------------
-    *  loop over options
-    *---------------------*/
+    /*---------------------
+     *  loop over options
+     *---------------------*/
     while (1) {
         c=getopt_long(narg,arg,short_options,long_options,&longind);
         if (c <= 0) break;
         minterm=(char*)MFU_MALLOC(10*sizeof(char));
         maxterm=(char*)MFU_MALLOC(10*sizeof(char));
         switch (c) {
-           case 'i':
-             jseed = (unsigned int) strtoul(optarg, NULL, 10);
-             if (jseed) {
-                iseed = jseed;
-             }
-             break;
-           case 'f':
-             for (filltype=0;filltype<ft_last;filltype++) {
-                 if (strcmp(optarg,filltype_name[filltype])==0) {
-                     break;
-                 }
-             }
-             if (filltype==ft_last) {
-                 if (rank==0) {
-                     MFU_LOG(MFU_LOG_ERR,"%s not a fill option",optarg);
-                 }
-                 rc = EINVAL;
-                 goto dfilemaker_cleanup_all;
-             }
-             break;
-           case 'd':
-             // range for nlevels
-             mmparse(optarg,&minterm,&maxterm);
-             depmin=atoi(minterm);
-             depmax=atoi(maxterm);
-
-             if (depmin <= 0) {
-               if (rank == 0) {
-                 MFU_LOG(MFU_LOG_ERR,"Depth minimum must be greater than 0, got %d", depmin);
-               }
-               rc = EINVAL;
-               goto dfilemaker_cleanup_all;
-             }
-             if (depmax < depmin) {
-               if (rank == 0) {
-                 MFU_LOG(MFU_LOG_ERR,"Depth minimum (%d) must be <= maximum (%d)", depmin, depmax);
-               }
-               rc = EINVAL;
-               goto dfilemaker_cleanup_all;
-             }
-             break;
-           case 'n':
-              // range for ntotal
-              mmparse(optarg,&minterm,&maxterm);
-              nmin=atoi(minterm);
-              nmax=atoi(maxterm);
-              if (nmin <= 0) {
-                if (rank == 0) {
-                  MFU_LOG(MFU_LOG_ERR,"Number of items minimum must be greater than 0, got %d", nmin);
+            case 'i':
+                jseed = (unsigned int) strtoul(optarg, NULL, 10);
+                if (jseed) {
+                    iseed = jseed;
                 }
-                rc = EINVAL;
-                goto dfilemaker_cleanup_all;
-              }
-              if (nmax < nmin) {
-               if (rank == 0) {
-                 MFU_LOG(MFU_LOG_ERR,"Number of items minimum (%d) must be <= maximum (%d)", nmin, nmax);
-               }
-               rc = EINVAL;
-               goto dfilemaker_cleanup_all;
-              }
-              break;
+                break;
+            case 'f':
+                for (filltype=0;filltype<ft_last;filltype++) {
+                    if (strcmp(optarg,filltype_name[filltype])==0) {
+                        break;
+                    }
+                }
+                if (filltype==ft_last) {
+                    if (rank==0) {
+                        MFU_LOG(MFU_LOG_ERR,"%s not a fill option",optarg);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
+                }
+                break;
+            case 'd':
+                // range for nlevels
+                mmparse(optarg,&minterm,&maxterm);
+                depmin=atoi(minterm);
+                depmax=atoi(maxterm);
+
+                if (depmin <= 0) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"Depth minimum must be greater than 0, got %d", depmin);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
+                }
+                if (depmax < depmin) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"Depth minimum (%d) must be <= maximum (%d)", depmin, depmax);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
+                }
+                break;
+            case 'n':
+                // range for ntotal
+                mmparse(optarg,&minterm,&maxterm);
+                nmin=atoi(minterm);
+                nmax=atoi(maxterm);
+                if (nmin <= 0) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"Number of items minimum must be greater than 0, got %d", nmin);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
+                }
+                if (nmax < nmin) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"Number of items minimum (%d) must be <= maximum (%d)", nmin, nmax);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
+                }
+                break;
             case 's':
-              // range for file sizes
-              mmparse(optarg,&minterm,&maxterm);
+                // range for file sizes
+                mmparse(optarg,&minterm,&maxterm);
 
-              /* read file size */
-              if (mfu_abtoull(minterm, &sizeminl) != MFU_SUCCESS) {
-                if (rank == 0) {
-                  MFU_LOG(MFU_LOG_ERR,"Could not interpret %s as file size", minterm);
+                /* read file size */
+                if (mfu_abtoull(minterm, &sizeminl) != MFU_SUCCESS) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"Could not interpret %s as file size", minterm);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
                 }
-                rc = EINVAL;
-                goto dfilemaker_cleanup_all;
-              }
-              sizemin=(uint64_t)sizeminl;
-              if (mfu_abtoull(maxterm, &sizemaxl) != MFU_SUCCESS) {
-                if (rank == 0) {
-                  MFU_LOG(MFU_LOG_ERR,"Could not interpret %s as file size", maxterm);
+                sizemin=(uint64_t)sizeminl;
+                if (mfu_abtoull(maxterm, &sizemaxl) != MFU_SUCCESS) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"Could not interpret %s as file size", maxterm);
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
                 }
-                rc = EINVAL;
-                goto dfilemaker_cleanup_all;
-              }
-              sizemax=(uint64_t)sizemaxl;
+                sizemax=(uint64_t)sizemaxl;
 
-              if (sizemax < sizemin) {
-                if (rank == 0) {
-                    MFU_LOG(MFU_LOG_ERR,"File size minimum must be <= maximum");
+                if (sizemax < sizemin) {
+                    if (rank == 0) {
+                        MFU_LOG(MFU_LOG_ERR,"File size minimum must be <= maximum");
+                    }
+                    rc = EINVAL;
+                    goto dfilemaker_cleanup_all;
                 }
-                rc = EINVAL;
-                goto dfilemaker_cleanup_all;
-              }
-              break;
+                break;
             case 'v':
-              if (mfu_debug_level < MFU_LOG_DBG) {
-                  mfu_debug_level++;
-              }
-              break;
+                mfu_debug_level = MFU_LOG_VERBOSE;
+                break;
+            case 'q':
+                mfu_debug_level = MFU_LOG_NONE;
+                mfu_progress_timeout = 0;
+                break;
             case 'h':
-              if (rank == 0) {
-                  print_usage();
-              }
-              rc = 0;
-              goto dfilemaker_cleanup_all;
+                if (rank == 0) {
+                    print_usage();
+                }
+                rc = 0;
+                goto dfilemaker_cleanup_all;
             default:
-              /* unrecognized option */
-              if (rank == 0) {
-                  print_usage();
-              }
-              rc = EINVAL;
-              goto dfilemaker_cleanup_all;
+                /* unrecognized option */
+                if (rank == 0) {
+                    print_usage();
+                }
+                rc = EINVAL;
+                goto dfilemaker_cleanup_all;
         }
-     }
+    }
 
     if ((narg-optind) != 1) {
         if (rank == 0) {
@@ -1056,12 +1060,12 @@ int main(int narg, char** arg)
             flens[i] = sizemin+rand()%(1+sizemax-sizemin);    // item length could be zero
         }
         /*
-               if (rank==0)
-               {
-                  printf("randir values for rank=0, nfiles=%d:\n",nfiles[ilev]);
-                  for (i=0;i<nfiles[ilev]-1;i++) printf("%d ",randir[i]);
-                  printf("%d\n",randir[nfiles[ilev]-1]);
-               }
+            if (rank==0)
+            {
+                printf("randir values for rank=0, nfiles=%d:\n",nfiles[ilev]);
+                for (i=0;i<nfiles[ilev]-1;i++) printf("%d ",randir[i]);
+                printf("%d\n",randir[nfiles[ilev]-1]);
+            }
         */
 
         //------------------------------------------------------------------------
