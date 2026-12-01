@@ -56,13 +56,17 @@ OPTIONS
    random random within the bounds of min and max. The default file
    size is set from 1MB to 5MB.
 
+.. option:: -v, --verbose
+
+   Run in verbose mode.
+
+.. option:: -q, --quiet
+
+   Run tool silently. No output is printed.
+
 .. option:: -h, --help
 
    Print a brief message listing the *dfilemaker(1)* options and usage.
-
-.. option:: -v, --version
-
-   Print version information and exit.
 
 SEE ALSO
 --------

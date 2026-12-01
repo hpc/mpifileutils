@@ -545,7 +545,7 @@ void lnamunsort(char** buff, char** tarray, int* lind, int nitems)
 /*---------------------------------------------------------------------
 *  shortopts below are followed by a colon if they take an argument
 *---------------------------------------------------------------------*/
-static char *short_options = "i:f:d:n:s:vh";
+static char *short_options = "i:f:d:n:s:vqh";
 static struct option long_options[] = {
     {"seed",     1, 0, 'i'},
     {"fill",     1, 0, 'f'},
@@ -553,6 +553,7 @@ static struct option long_options[] = {
     {"nitems",   1, 0, 'n'},
     {"size",     1, 0, 's'},
     {"verbose",  0, 0, 'v'},
+    {"quiet",    0, 0, 'q'},
     {"help",     0, 0, 'h'},
     {0, 0, 0, 0}
 };
@@ -573,7 +574,8 @@ static void print_usage(void)
     printf("  -d, --depth=*min*-*max*   - directory depth, integers min and max\n");
     printf("  -n, --nitems=*min*-*max*  - number of items, integers min and max (subs for -r and -w)\n");
     printf("  -s, --size=*min*-*max*    - file size, integers min and max followed by MB or GB\n");
-    printf("  -v, --verbose             - increase verbosity of output; default is INFO\n");
+    printf("  -v, --verbose             - verbose output\n");
+    printf("  -q, --quiet               - quiet output\n");
     printf("  -h, --help                - print usage\n");
     printf("\n");
     printf("For more information see https://mpifileutils.readthedocs.io.\n");
@@ -660,7 +662,7 @@ int main(int narg, char** arg)
     MPI_Init(&narg, &arg);
     DTCMP_Init();
     mfu_init();
-    mfu_debug_level = MFU_LOG_WARN;
+    mfu_debug_level = MFU_LOG_VERBOSE;
 
     int rank, nrank;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
@@ -769,9 +771,11 @@ int main(int narg, char** arg)
               }
               break;
             case 'v':
-              if (mfu_debug_level < MFU_LOG_DBG) {
-                  mfu_debug_level++;
-              }
+              mfu_debug_level = MFU_LOG_VERBOSE;
+              break;
+            case 'q':
+              mfu_debug_level = MFU_LOG_NONE;
+              mfu_progress_timeout = 0;
               break;
             case 'h':
               if (rank == 0) {
