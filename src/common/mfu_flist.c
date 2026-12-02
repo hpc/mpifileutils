@@ -106,6 +106,18 @@ mfu_filetype mfu_flist_mode_to_filetype(mode_t mode)
     else if (S_ISLNK(mode)) {
         type = MFU_TYPE_LINK;
     }
+    else if (S_ISSOCK(mode)) {
+        type = MFU_TYPE_SOCKET;
+    }
+    else if (S_ISBLK(mode)) {
+        type = MFU_TYPE_BLOCK_DEVICE;
+    }
+    else if (S_ISCHR(mode)) {
+        type = MFU_TYPE_CHARACTER_DEVICE;
+    }
+    else if (S_ISFIFO(mode)) {
+        type = MFU_TYPE_FIFO;
+    }
     else {
         /* unknown file type */
         type = MFU_TYPE_UNKNOWN;
