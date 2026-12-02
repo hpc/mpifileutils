@@ -1473,6 +1473,93 @@ static int mfu_create_hardlink(
     return rc;
 }
 
+/* creates a special file (FIFO, socket, block device, or character device)
+ * in destpath for specified file, identifies source path that contains
+ * the source item, computes relative path to item under source path,
+ * and creates item at same relative path under destpath,
+ * returns 0 on success and -1 on error */
+static int mfu_create_special(
+    mfu_flist list,
+    uint64_t idx,
+    int numpaths,
+    const mfu_param_path* paths,
+    const mfu_param_path* destpath,
+    mfu_copy_opts_t* copy_opts,
+    mfu_file_t* mfu_src_file,
+    mfu_file_t* mfu_dst_file)
+{
+    /* assume we'll succeed */
+    int rc = 0;
+
+    /* determine type and device id from filetype */
+    mfu_filetype type = mfu_flist_file_get_type(list, idx);
+    mode_t ftype;
+    const char* tname;
+    dev_t dev = 0;
+    if (type == MFU_TYPE_FIFO) {
+        ftype = S_IFIFO;
+        tname = "FIFO";
+    } else if (type == MFU_TYPE_BLOCK_DEVICE) {
+        ftype = S_IFBLK;
+        tname = "block device";
+        dev = (dev_t) mfu_flist_file_get_rdev(list, idx);
+    } else if (type == MFU_TYPE_CHARACTER_DEVICE) {
+        ftype = S_IFCHR;
+        tname = "character device";
+        dev = (dev_t) mfu_flist_file_get_rdev(list, idx);
+    } else if (type == MFU_TYPE_SOCKET) {
+        /* mknod with S_IFSOCK creates a socket inode without binding it,
+         * which is all that a copy needs (same as cp -a) */
+        ftype = S_IFSOCK;
+        tname = "socket";
+    } else {
+        MFU_LOG(MFU_LOG_ERR, "Unsupported file type %d for `%s'",
+                (int) type, mfu_flist_file_get_name(list, idx));
+        return -1;
+    }
+
+    /* get source name */
+    const char* src_path = mfu_flist_file_get_name(list, idx);
+
+    /* get destination name */
+    const char* dest_path = mfu_param_path_copy_dest(src_path, numpaths,
+           paths, destpath, copy_opts, mfu_src_file, mfu_dst_file);
+
+    /* No need to copy it */
+    if (dest_path == NULL) {
+        return 0;
+    }
+
+    /* create special file */
+    int mknod_rc = mfu_file_mknod(dest_path, DCOPY_DEF_PERMS_FILE | ftype, dev, mfu_dst_file);
+    if (mknod_rc < 0) {
+        if (errno == EEXIST) {
+            /* destination already exists, no big deal, but print warning */
+            MFU_LOG(MFU_LOG_WARN, "Original %s exists, skip the creation: `%s' (errno=%d %s)",
+                    tname, dest_path, errno, strerror(errno));
+        } else {
+            /* failed to create inode, that's a problem */
+            MFU_LOG(MFU_LOG_ERR, "%s `%s' mknod() failed (errno=%d %s)",
+                    tname, dest_path, errno, strerror(errno));
+            mfu_free(&dest_path);
+            return -1;
+        }
+    }
+
+    /* set xattrs on special file */
+    if (copy_opts->copy_xattrs != XATTR_COPY_NONE) {
+        int xattr_rc = mfu_copy_xattrs(list, idx, dest_path, copy_opts, mfu_src_file, mfu_dst_file);
+        if (xattr_rc < 0) {
+            rc = -1;
+        }
+    }
+
+    /* free destination path */
+    mfu_free(&dest_path);
+
+    return rc;
+}
+
 static uint64_t mknod_total_count;
 
 /* progress message to print while creating files */
@@ -1540,7 +1627,11 @@ static int mfu_create_files(
             /* count regular files and symlinks */
             mfu_filetype type = mfu_flist_file_get_type(list, idx);
             if (type == MFU_TYPE_FILE ||
-                type == MFU_TYPE_LINK)
+                type == MFU_TYPE_LINK ||
+                type == MFU_TYPE_FIFO ||
+                type == MFU_TYPE_SOCKET ||
+                type == MFU_TYPE_BLOCK_DEVICE ||
+                type == MFU_TYPE_CHARACTER_DEVICE)
             {
                 count++;
             }
@@ -1588,6 +1679,18 @@ static int mfu_create_files(
             } else if (type == MFU_TYPE_LINK) {
                 /* create symlink */
                 int tmp_rc = mfu_create_link(list, idx, numpaths,
+                        paths, destpath, copy_opts, mfu_src_file, mfu_dst_file);
+                if (tmp_rc < 0) {
+                    rc = -1;
+                }
+                total_count++;
+            } else if (type == MFU_TYPE_FIFO ||
+                       type == MFU_TYPE_SOCKET ||
+                       type == MFU_TYPE_BLOCK_DEVICE ||
+                       type == MFU_TYPE_CHARACTER_DEVICE)
+            {
+                /* create inode via mknod and copy xattr for special file */
+                int tmp_rc = mfu_create_special(list, idx, numpaths,
                         paths, destpath, copy_opts, mfu_src_file, mfu_dst_file);
                 if (tmp_rc < 0) {
                     rc = -1;
