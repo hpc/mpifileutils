@@ -86,7 +86,7 @@ extern "C" {
 #define MAX_ARGS _POSIX_ARG_MAX
 #endif
 
-#define CACHE_VER 5
+#define CACHE_VER 6
 
 /****************************************
  * Define types
