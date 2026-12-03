@@ -1,0 +1,113 @@
+name: test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        mpi: [ 'mpich', 'openmpi' ]
+    name: ${{ matrix.mpi }}
+    env:
+      MFU_DEPS_PREFIX: ${{ github.workspace }}/install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup MPI
+        uses: mpi4py/setup-mpi@v1
+        with:
+          mpi: ${{ matrix.mpi }}
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libattr1-dev libbz2-dev libcap-dev
+
+      - name: Cache dependencies
+        id: cache-deps
+        uses: actions/cache@v6
+        with:
+          path: install
+          key: deps-${{ runner.os }}-${{ matrix.mpi }}-libcircle0.3.0-lwgrp1.0.6-dtcmp1.1.5-libarchive3.7.7
+
+      - name: Build dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: |
+          installdir="${MFU_DEPS_PREFIX}"
+          mkdir -p "${installdir}" deps
+          cd deps
+
+          urls=(
+            https://github.com/hpc/libcircle/releases/download/v0.3/libcircle-0.3.0.tar.gz
+            https://github.com/llnl/lwgrp/releases/download/v1.0.6/lwgrp-1.0.6.tar.gz
+            https://github.com/llnl/dtcmp/releases/download/v1.1.5/dtcmp-1.1.5.tar.gz
+            https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.gz
+          )
+          for url in "${urls[@]}"; do
+            wget -q "$url"
+          done
+
+          tar -zxf libcircle-0.3.0.tar.gz
+          (cd libcircle-0.3.0 && ./configure --prefix="${installdir}" && make -j"$(nproc)" install)
+
+          tar -zxf lwgrp-1.0.6.tar.gz
+          (cd lwgrp-1.0.6 && ./configure --prefix="${installdir}" && make -j"$(nproc)" install)
+
+          tar -zxf dtcmp-1.1.5.tar.gz
+          (cd dtcmp-1.1.5 && ./configure --prefix="${installdir}" --with-lwgrp="${installdir}" && make -j"$(nproc)" install)
+
+          tar -zxf libarchive-3.7.7.tar.gz
+          (cd libarchive-3.7.7 && ./configure --prefix="${installdir}" && make -j"$(nproc)" install)
+
+      - name: Build
+        id: build
+        run: |
+          TEST_DIR="${RUNNER_TEMP}/mfu_test"
+          mkdir -p "${TEST_DIR}"
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DWITH_DTCMP_PREFIX="${MFU_DEPS_PREFIX}" \
+            -DWITH_LibCircle_PREFIX="${MFU_DEPS_PREFIX}" \
+            -DWITH_LibArchive_PREFIX="${MFU_DEPS_PREFIX}" \
+            -DENABLE_LUSTRE=OFF \
+            -DMPIEXEC_EXECUTABLE="$(which mpiexec)" \
+            -DMPIEXEC_NUMPROC_FLAG="-n" \
+            -DMPIEXEC_MAX_NUMPROCS=2 \
+            -DTEST_TMPDIR="${TEST_DIR}"
+          cmake --build build -j"$(nproc)"
+
+      - name: Run Tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run Root-Required Tests
+        working-directory: test/executable
+        run: |
+          sudo touch /etc/xattr.conf
+          # Ubuntu does not have the `nobody` group 
+          getent group nobody >/dev/null || sudo groupadd --system nobody
+          ROOT_TEST_DIR="${RUNNER_TEMP}/mfu_root_test"
+          mkdir -p "${ROOT_TEST_DIR}"
+          sudo env \
+            PATH="${GITHUB_WORKSPACE}/build/src/dcp:${GITHUB_WORKSPACE}/build/src/dsync:${PATH}" \
+            OMPI_ALLOW_RUN_AS_ROOT=1 \
+            OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 \
+            TEST_TMPDIR="${ROOT_TEST_DIR}" \
+            TEST_DATA_DIR="${GITHUB_WORKSPACE}/test/executable/data" \
+            MPIEXEC_EXECUTABLE="$(which mpiexec)" \
+            MPIEXEC_NUMPROC_FLAG=-n \
+            MPIEXEC_MAX_NUMPROCS=2 \
+            python3 -m unittest -v tests/root_required_tests.py
