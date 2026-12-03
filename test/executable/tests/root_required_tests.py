@@ -63,7 +63,7 @@ class RootTests(common.TestCase):
         finally:
             with open(config_path) as config_file:
                 contents = config_file.read()
-            contents = contents.replace(f"{added_rule}\n", "")
+            contents = contents.replace(f"{added_rule}", "")
             with open(config_path, "w") as config_file:
                 config_file.write(contents)
 
