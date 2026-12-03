@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import stat
 import logging
 
 from tests import common, config
@@ -371,6 +372,38 @@ class CommonTests(common.TestCase):
                 value,
                 msg=f"Value for {name} was not preserved.",
             )
+
+    def special_file_test_template(self, file_type, is_type):
+        # set up directories to test on
+        common.create_empty_directories(self.src_dirpath, self.dest_dirpath)
+
+        # create special file in source
+        os.mknod(self.src_tempfilepath, file_type | 0o644)
+
+        # run self.cp_cmd
+        self.run_distributed_successfully(
+            self.cp_cmd, self.src_tempfilepath, self.dest_tempfilepath
+        )
+
+        # CHECK: destination exists and is the same file type
+        self.assertTrue(
+            os.path.exists(self.dest_tempfilepath),
+            msg="Copied file does not exist.",
+        )
+        self.assertTrue(
+            is_type(os.stat(self.dest_tempfilepath).st_mode),
+            msg="Copied file is not the correct type.",
+        )
+
+    def test_fifo_copy(self):
+        """Copy FIFO"""
+
+        self.special_file_test_template(stat.S_IFIFO, stat.S_ISFIFO)
+
+    def test_socket_copy(self):
+        """Copy socket"""
+
+        self.special_file_test_template(stat.S_IFSOCK, stat.S_ISSOCK)
 
 
 def get_total_written_bytes(filepath):
