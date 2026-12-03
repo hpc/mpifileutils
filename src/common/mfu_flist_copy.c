@@ -64,6 +64,7 @@ typedef uint32_t mfu_u32;
 
 #include "mfu.h"
 #include "mfu_flist_internal.h"
+#include "mfu_errors.h"
 #include "strmap.h"
 
 #ifdef LUSTRE_SUPPORT
@@ -2008,8 +2009,9 @@ static struct mfu_extent_list * mfu_fiemap_get_extents(
     fiemap->fm_mapped_extents = 0;
 
     if (ioctl(mfu_src_file->fd, FS_IOC_FIEMAP, fiemap) < 0) {
-        if (errno == ENOTSUP) {
-            /* silently ignore */
+        if (errno == ENOTSUP || errno == MFU_ERR_ENOTSUPP) {
+            MFU_LOG(MFU_LOG_INFO, "Destination file not sparse; FIEMAP not supported for src '%s'",
+                    src, errno, strerror(errno));
         } else {
             MFU_LOG(MFU_LOG_ERR, "fiemap ioctl() failed for src '%s' (errno=%d %s)",
                     src, errno, strerror(errno));
