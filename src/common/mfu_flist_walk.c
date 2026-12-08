@@ -54,6 +54,7 @@ static const char** CURRENT_DIRS;
 static flist_t* CURRENT_LIST;
 static int SET_DIR_PERMS;
 static int REMOVE_FILES;
+static int IGNORE_ENOENT;
 static int DEREFERENCE;
 static int WALK_RESULT;
 static int NO_ATIME;
@@ -411,6 +412,10 @@ static void walk_create(CIRCLE_handle* handle)
         mfu_file_t* mfu_file = *CURRENT_PFILE;
         int status = mfu_file_lstat(path, &st, mfu_file);
         if (status != 0) {
+            if (errno == ENOENT && IGNORE_ENOENT) {
+                continue;
+            }
+
             MFU_LOG(MFU_LOG_ERR, "Failed to stat: '%s' (errno=%d %s)",
                     path, errno, strerror(errno));
             WALK_RESULT = -1;
@@ -525,6 +530,10 @@ static void walk_stat_process(CIRCLE_handle* handle)
         status = mfu_file_lstat(path, &st, mfu_file);
     }
     if (status != 0) {
+        if (errno == ENOENT && IGNORE_ENOENT) {
+            return;
+        }
+
         MFU_LOG(MFU_LOG_ERR, "Failed to stat: '%s' (errno=%d %s)",
                 path, errno, strerror(errno));
         WALK_RESULT = -1;
@@ -591,9 +600,15 @@ int mfu_flist_walk_paths(uint64_t num_paths, const char** paths,
     }
 
     /* if remove is set to 1 then set global variable */
-    REMOVE_FILES  = 0;
+    REMOVE_FILES = 0;
     if (walk_opts->remove) {
         REMOVE_FILES = 1;
+    }
+
+    /* if ignore_enoent is set to 1 then set global variable */
+    IGNORE_ENOENT = 0;
+    if (walk_opts->ignore_enoent) {
+        IGNORE_ENOENT = 1;
     }
 
     /* if dereference is set to 1 then set global variable */

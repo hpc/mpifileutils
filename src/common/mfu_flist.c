@@ -63,7 +63,7 @@ mfu_walk_opts_t* mfu_walk_opts_new(void)
     /* Don't set permissions on walk by default */
     opts->dir_perms = 0;
 
-    /* Remove files in walk by default */
+    /* Don't remove files in walk by default */
     opts->remove = 0;
 
     /* Do stat files in walk by default */
@@ -74,6 +74,9 @@ mfu_walk_opts_t* mfu_walk_opts_new(void)
 
     /* Don't update the file last access time */
     opts->no_atime = 0;
+
+    /* Don't ignore nonexistent paths by default */
+    opts->ignore_enoent = 0;
 
     return opts;
 }
