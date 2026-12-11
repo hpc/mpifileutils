@@ -491,6 +491,18 @@ void mfu_format_mode(mode_t mode, char* buf)
     else if (S_ISLNK(mode)) {
         buf[0] = 'l';
     }
+    else if (S_ISSOCK(mode)) {
+        buf[0] = 's';
+    }
+    else if (S_ISBLK(mode)) {
+        buf[0] = 'b';
+    }
+    else if (S_ISCHR(mode)) {
+        buf[0] = 'c';
+    }
+    else if (S_ISFIFO(mode)) {
+        buf[0] = 'p';
+    }
     else {
         buf[0] = '-';
     }
