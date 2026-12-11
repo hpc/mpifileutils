@@ -103,6 +103,9 @@ int main(int argc, char** argv)
      * avoiding the stat can significantly speed up the walk */
     walk_opts->use_stat = 0;
 
+    /* drm should ignore nonexistent paths, similarly to rm -rf */
+    walk_opts->ignore_enoent = 1;
+
     /* verbose by default */
     mfu_debug_level = MFU_LOG_VERBOSE;
 

@@ -100,6 +100,15 @@ class TestDRM(common.TestCase):
             msg="Entry deleted unexpectly.",
         )
 
+    def test_ignore_enoent(self):
+        """Nonexistent files or arguments should be ignored"""
+
+        # run drm
+        self.run_distributed_successfully("drm", "fake_file", self.basepath)
+
+        # CHECK: directory does not exist
+        self.assertFalse(os.path.exists(self.basepath))
+
 
 if __name__ == "__main__":
     unittest.main()
