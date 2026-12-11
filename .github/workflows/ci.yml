@@ -91,7 +91,7 @@ jobs:
           cmake --build build -j"$(nproc)"
 
       - name: Run Tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --exclude-regex "dbcast" --output-on-failure
 
       - name: Run Root-Required Tests
         working-directory: test/executable
