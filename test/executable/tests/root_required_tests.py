@@ -119,8 +119,8 @@ class RootTests(common.TestCase):
         src_stat = os.stat(self.src_tempfilepath)
         dest_stat = os.stat(self.dest_tempfilepath)
         self.assertEqual(
-            f"{dest_stat.st_mode & 0o777:o}",
-            octal,
+            dest_stat.st_mode & 0o777,
+            src_stat.st_mode & 0o777,
             msg="Permissions not preserved in copied file.",
         )
         self.assertEqual(
