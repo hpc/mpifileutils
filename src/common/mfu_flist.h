@@ -86,7 +86,7 @@ extern "C" {
 #define MAX_ARGS _POSIX_ARG_MAX
 #endif
 
-#define CACHE_VER 5
+#define CACHE_VER 6
 
 /****************************************
  * Define types
@@ -96,11 +96,15 @@ extern "C" {
  * so changing their values can break backwards compatibility
  * in reading any such files */
 typedef enum mfu_filetypes_e {
-    MFU_TYPE_NULL    = 0, /* type not set */
-    MFU_TYPE_UNKNOWN = 1, /* type not known */
-    MFU_TYPE_FILE    = 2, /* regular file */
-    MFU_TYPE_DIR     = 3, /* directory */
-    MFU_TYPE_LINK    = 4, /* symlink */
+    MFU_TYPE_NULL             = 0, /* type not set */
+    MFU_TYPE_UNKNOWN          = 1, /* type not known */
+    MFU_TYPE_FILE             = 2, /* regular file */
+    MFU_TYPE_DIR              = 3, /* directory */
+    MFU_TYPE_LINK             = 4, /* symlink */
+    MFU_TYPE_SOCKET           = 5, /* socket */
+    MFU_TYPE_BLOCK_DEVICE     = 6, /* block device */
+    MFU_TYPE_CHARACTER_DEVICE = 7, /* character device */
+    MFU_TYPE_FIFO             = 8, /* FIFO */
 } mfu_filetype;
 
 /* define handle type to a file list */
@@ -401,6 +405,7 @@ uint64_t mfu_flist_file_get_ctime(mfu_flist flist, uint64_t index);
 uint64_t mfu_flist_file_get_ctime_nsec(mfu_flist flist, uint64_t index);
 uint64_t mfu_flist_file_get_size(mfu_flist flist, uint64_t index);
 uint64_t mfu_flist_file_get_blocks(mfu_flist flist, uint64_t index);
+uint64_t mfu_flist_file_get_rdev(mfu_flist flist, uint64_t index);
 uint64_t mfu_flist_file_get_perm(mfu_flist flist, uint64_t index);
 #if DCOPY_USE_XATTRS
 void *mfu_flist_file_get_acl(mfu_flist bflist, uint64_t idx, ssize_t *acl_size, char *type);
@@ -427,6 +432,7 @@ void mfu_flist_file_set_ctime(mfu_flist flist, uint64_t index, uint64_t ctime);
 void mfu_flist_file_set_ctime_nsec(mfu_flist flist, uint64_t index, uint64_t ctime_nsec);
 void mfu_flist_file_set_size(mfu_flist flist, uint64_t index, uint64_t size);
 void mfu_flist_file_set_blocks(mfu_flist flist, uint64_t index, uint64_t blocks);
+void mfu_flist_file_set_rdev(mfu_flist flist, uint64_t index, uint64_t rdev);
 #if DCOPY_USE_XATTRS
 //void *mfu_flist_file_set_acl(mfu_flist bflist, uint64_t idx, ssize_t *acl_size, char *type);
 #endif

@@ -200,6 +200,13 @@ class TestDWALK(common.TestCase):
         )
         self.validate_file_compatibility_output(dwalk_result.stdout)
 
+        # CHECK: v6 is compatible
+        v6_file = os.path.join(config.data_dir, "v6.example")
+        dwalk_result = self.run_distributed_successfully(
+            "dwalk", "--input", v6_file, "--print"
+        )
+        self.validate_file_compatibility_output(dwalk_result.stdout)
+
     def test_disk_usage(self):
         """Compare each printed disk usage with du"""
 
