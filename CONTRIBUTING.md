@@ -6,6 +6,7 @@
 [How To Contribute](#how-to-contribute)
   * [Reporting an Issue & Feature Suggestions](#reporting-an-issue--feature-suggestions)
   * [Pull Requests](#pull-requests)
+  * [Releases](#releases)
   * [License](#license)
   * [Contributor's Declaration](#contributors-declaration)
 
@@ -46,6 +47,34 @@ to review and approve.
 * Test cases should be provided when appropriate.
 * Your pull request must pass automated testing.
 * All proposed changes must be approved by an mpiFileUtils project member.
+
+### Releases
+A release is cut by tagging the commit to be released. The tag drives the
+container images published to the GitHub Container Registry, so it must be a
+semver version with a leading `v`:
+
+```
+v<major>.<minor>.<patch>                e.g. v1.2.3
+v<major>.<minor>.<patch>-<prerelease>   e.g. v1.2.3-rc.1, v1.2.3-beta.2
+```
+
+All three version components are required. The `docker` workflow validates the
+tag before it builds anything, and fails the run on a tag it does not
+recognize, so a mistyped tag can be removed and re-cut with nothing having been
+published:
+
+```
+git push --delete origin <tag>
+git tag --delete <tag>
+```
+
+A release tag publishes the `<major>.<minor>.<patch>` and `<major>.<minor>`
+image tags. It moves `latest` only when it is the highest release tag in the
+repository, so a backport cut after a newer release does not displace it. A
+pre-release tag publishes only its own version and never moves `latest`.
+
+A tag that is not a release must not start with `v`, because the workflow
+triggers on `v*`.
 
 ### License
 mpiFileUtils is distributed under the New BSD License with a few additional notices.

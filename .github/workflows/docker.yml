@@ -1,0 +1,475 @@
+# Build the mpiFileUtils runtime container and publish it to the GitHub
+# Container Registry (ghcr.io/<owner>/<repo>).
+#
+# Pull requests build, smoke test, and run the test suite, but do not publish.
+# Pushes to the default branch and tags publish, using the tag scheme below:
+#
+#   main            -> :main, :sha-<short>
+#   v1.2.3          -> :1.2.3, :1.2, :sha-<short>, and :latest when v1.2.3 is
+#                      the highest release tag in the repository
+#   feature/docker  -> :feature-docker, :sha-<short>
+#
+# Feature branches are published so a fork can exercise the image before it
+# reaches main.  Drop the feature/** entry below to publish from main and tags
+# alone.  Nothing but a release tag moves :latest, so :latest names the newest
+# release rather than the development tip, and a backport tag cut after a newer
+# release does not take it; see the merge job for how that is decided.
+#
+# A pushed tag must be a full semver release tag -- v1.2.3, or v1.2.3-rc.1 for
+# a pre-release.  The validate job rejects anything else before a build starts,
+# so a mistyped or non-release tag fails loudly instead of publishing an image
+# with no version tag on it.
+#
+# Images are published for linux/amd64 and linux/arm64.  Each architecture is
+# built on a native runner -- emulating an MPI toolchain under QEMU is far too
+# slow -- pushed by digest, and the two are then assembled into one manifest
+# list by the merge job.
+
+name: docker
+
+on:
+  push:
+    branches:
+      - main
+      - 'ci/**'
+      - 'feature/**'
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # A tag that reaches this workflow has to be a semver release tag, because
+  # the published image tags are derived from it.  metadata-action fails soft
+  # on anything it cannot parse -- it logs a warning and contributes no version
+  # tags -- so a tag like v0.12 (two components) or v0.12-rtd would otherwise
+  # publish an image carrying only :sha-<short>, quietly, with no release tag
+  # on it at all.  Fail here instead, while the tag can still be deleted and
+  # re-cut, and before anything is pushed to the registry.
+  tag:
+    name: validate tag
+    runs-on: ubuntu-26.04
+
+    steps:
+      # GITHUB_REF_NAME is read as an environment variable rather than
+      # interpolated into the script, so a crafted tag name cannot inject
+      # shell.
+      - name: Validate the release tag
+        run: |
+          if [ "${GITHUB_REF_TYPE}" != tag ]; then
+            echo "Not a tag build (${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}); nothing to validate."
+            exit 0
+          fi
+
+          if printf '%s' "${GITHUB_REF_NAME}" \
+            | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "${GITHUB_REF_NAME} is a valid release tag."
+            exit 0
+          fi
+
+          echo "::error title=Invalid release tag::${GITHUB_REF_NAME} is not a valid release tag. Nothing was published. See this job's log."
+          echo ""
+          echo "Tag '${GITHUB_REF_NAME}' does not match the required release tag format."
+          echo ""
+          echo "Release tags must be semver, with a leading v:"
+          echo ""
+          echo "    v<major>.<minor>.<patch>                e.g. v1.2.3"
+          echo "    v<major>.<minor>.<patch>-<prerelease>   e.g. v1.2.3-rc.1, v1.2.3-beta.2"
+          echo ""
+          echo "All three version components are required.  'v0.12' is not valid, and"
+          echo "neither is a suffix on a two-component version such as 'v0.12-rtd'."
+          echo ""
+          echo "This workflow triggers on 'v*', so a tag that is not a release must not"
+          echo "start with 'v'."
+          echo ""
+          echo "Nothing has been published.  Delete the tag and re-cut it:"
+          echo ""
+          echo "    git push --delete origin ${GITHUB_REF_NAME}"
+          echo "    git tag --delete ${GITHUB_REF_NAME}"
+          exit 1
+
+  build:
+    name: build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    needs: tag
+
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # GITHUB_TOKEN can publish to the calling repository's own package
+      # namespace, so no additional secrets are needed in a fork.
+      - name: Log in to ${{ env.REGISTRY }}
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only the labels are used here; the merge job applies the tags to the
+      # manifest list.  The tag rules are repeated so that the version label
+      # baked into each per-architecture image matches the published tag.
+      - name: Derive image labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+          flavor: |
+            latest=false
+
+      # Build into the local daemon first so the image can be exercised before
+      # anything is published.  The publish step below reuses this cache.
+      - name: Build the runtime image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: mpifileutils:ci
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=default-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=default-${{ matrix.arch }}
+
+      # Copy a small tree with dcp, confirm it byte for byte with dcmp, then
+      # walk the result -- each under mpirun with two ranks.  The tools exit
+      # non-zero for --help, so only real work makes a usable assertion.
+      - name: Smoke test the runtime image
+        run: |
+          docker run --rm \
+            -e OMPI_ALLOW_RUN_AS_ROOT=1 \
+            -e OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 \
+            mpifileutils:ci bash -c '
+              set -eux
+              mkdir -p /tmp/src/sub
+              for i in 1 2 3 4 5 6 7 8; do
+                head -c 65536 /dev/urandom > /tmp/src/f$i
+              done
+              head -c 4096 /dev/urandom > /tmp/src/sub/nested
+              ln -s ../f1 /tmp/src/sub/link
+              mpirun -np 2 dcp /tmp/src /tmp/dst
+              mpirun -np 2 dcmp /tmp/src /tmp/dst
+              mpirun -np 2 dwalk /tmp/dst
+            '
+
+      # The build stage keeps the build tree, which is what CTest needs; the
+      # runtime image has only the installed binaries.  This is a cache hit
+      # from the runtime build above, so it only costs the export.
+      - name: Load the build stage
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: build
+          load: true
+          tags: mpifileutils:toolchain
+          cache-from: type=gha,scope=default-${{ matrix.arch }}
+
+      # Runs the suite registered under test/ via CTest.  Two things here are
+      # load-bearing, and skipping either fails the executable tests rather
+      # than erroring out: libcircle, lwgrp, and dtcmp install into
+      # /usr/local/lib, which is not on the default loader path, and Open MPI
+      # refuses to run as root, so the suite runs as an unprivileged user.
+      - name: Run the test suite
+        run: |
+          docker run --rm mpifileutils:toolchain bash -c '
+            set -eux
+            echo /usr/local/lib > /etc/ld.so.conf.d/mfu-local.conf
+            ldconfig
+            useradd -m tester
+            install -d -o tester -g tester /tmp/mfu-test
+            cmake -S /usr/local/src/mpifileutils -B /usr/local/src/mpifileutils/build \
+              -DTEST_TMPDIR=/tmp/mfu-test \
+              -DMPIEXEC_MAX_NUMPROCS=2
+            chown -R tester:tester /usr/local/src/mpifileutils
+            su tester -c "cd /usr/local/src/mpifileutils/build && ctest --output-on-failure"
+          '
+
+      # Push without a tag; the merge job below collects the per-architecture
+      # digests into a single manifest list and tags that.
+      - name: Push the runtime image by digest
+        id: push
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=default-${{ matrix.arch }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Export the digest
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - name: Upload the digest
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Assemble the per-architecture digests into one multi-arch manifest list and
+  # apply the published tags to it.
+  merge:
+    name: publish manifest
+    runs-on: ubuntu-26.04
+    needs: build
+    if: github.event_name != 'pull_request'
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # Needed for the release check below, which reads the repository's tags.
+      - name: Check out the repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Download the digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to ${{ env.REGISTRY }}
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # metadata-action's latest=auto applies :latest to any non-prerelease
+      # semver tag without comparing it against the tags already published --
+      # it never reads the repository's other tags -- so a backport such as
+      # v0.11.2 cut after v0.12.1 would move :latest backwards onto the older
+      # release.  Decide it here instead: :latest moves only when the tag being
+      # built is the highest release tag in the repository.  The grep matches
+      # the format the validate job enforces, so a pre-release such as
+      # v1.2.3-rc.1 never takes :latest, and neither do the two-component tags
+      # left over in this repository's history, such as v0.12.
+      - name: Decide whether this tag is the newest release
+        id: release
+        run: |
+          is_latest=false
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            newest=$(git tag --list 'v*' --sort=-v:refname \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1)
+            if [ "${GITHUB_REF_NAME}" = "$newest" ]; then
+              is_latest=true
+            fi
+          fi
+          echo "is_latest=$is_latest" >> "$GITHUB_OUTPUT"
+          echo "pushed=${GITHUB_REF_NAME} newest=${newest:-none} -> latest=$is_latest"
+
+      - name: Derive image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable=${{ steps.release.outputs.is_latest }}
+          flavor: |
+            latest=false
+
+      - name: Create the manifest list and push it
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "${REGISTRY}/${IMAGE_NAME}@sha256:%s " *)
+
+      - name: Inspect the published image
+        run: |
+          docker buildx imagetools inspect \
+            "${REGISTRY}/${IMAGE_NAME}:${{ steps.meta.outputs.version }}"
+
+  # Compile the experimental tools, which the published build leaves off.  This
+  # also exercises the override path the build documentation describes for
+  # downstream pipelines: appending to the initial-cache file the Dockerfile
+  # reads, rather than passing -D arguments.
+  #
+  # The remaining gated features cannot be covered here -- ENABLE_GPFS and
+  # ENABLE_DAOS need SDKs that are not packaged for Ubuntu, and the bundled
+  # cmake/FindHDF5.cmake expects a self-contained prefix rather than the
+  # distro's multiarch layout (and HDF5_SUPPORT is only reachable through DAOS
+  # anyway).  ENABLE_LUSTRE and ENABLE_HPSS have jobs of their own below.
+  experimental:
+    name: compile experimental
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Enable the experimental tools
+        run: |
+          printf '\n# appended by CI for the experimental build\n%s\n' \
+            'set(ENABLE_EXPERIMENTAL ON CACHE BOOL "Build experimental tools" FORCE)' \
+            >> cmake/build-options.cmake
+          tail -5 cmake/build-options.cmake
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build with ENABLE_EXPERIMENTAL=ON
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: build
+          cache-from: type=gha,scope=default-amd64
+          cache-to: type=gha,mode=max,scope=experimental
+
+  # Compile the LUSTRE_SUPPORT branches, which neither build above reaches.
+  # Only the headers are needed to compile, so this installs Whamcloud's
+  # lustre-dev and builds against it; it does not run anything.  That deb is
+  # published for Ubuntu 22.04 and amd64 only, which is fine here because
+  # GitHub's runners are amd64 and headers do not care about the distro.  It
+  # is also missing the uapi headers its own headers include, so those come
+  # from the matching source tag.
+  #
+  # The other gated features cannot be covered this way: linux/hpssfs.h and
+  # gpfs.h are not publicly distributed, and DAOS ships packages for EL and
+  # Leap only, against an API surface far too large to stand in for.
+  lustre:
+    name: compile lustre
+    runs-on: ubuntu-26.04
+
+    env:
+      LUSTRE_VERSION: 2.15.8
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Reuses the Dockerfile's build stage so the dependency set stays defined
+      # in exactly one place, and shares the default build's layer cache.
+      - name: Build the toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: build
+          load: true
+          tags: mpifileutils:toolchain
+          cache-from: type=gha,scope=default-amd64
+
+      - name: Build with ENABLE_LUSTRE=ON
+        run: |
+          docker run --rm -v "$PWD":/src:ro -e LUSTRE_VERSION mpifileutils:toolchain \
+            bash -euo pipefail -c '
+              cd /tmp
+              # liblustreapi.so needs readline; lustre-dev ships the .so as a
+              # symlink whose target lives in lustre-client-utils, so both debs
+              # are required or every llapi probe fails.
+              apt-get update -qq
+              apt-get install -y --no-install-recommends libreadline8t64
+              base=https://downloads.whamcloud.com/public/lustre/lustre-"$LUSTRE_VERSION"/ubuntu2204/client
+              # Stage the extraction: lustre-client-utils carries a top-level
+              # ./lib, and unpacking that over the usr-merge /lib symlink
+              # replaces it with a directory and breaks the dynamic linker.
+              for pkg in lustre-dev lustre-client-utils; do
+                wget -q "$base/${pkg}_${LUSTRE_VERSION}-1_amd64.deb"
+                dpkg-deb -x "${pkg}_${LUSTRE_VERSION}-1_amd64.deb" /tmp/lustre-pkg
+              done
+              cp -a /tmp/lustre-pkg/usr/include/lustre /usr/include/
+              cp -a /tmp/lustre-pkg/usr/lib/liblustreapi.* /usr/lib/
+              git clone -q --depth 1 -b "$LUSTRE_VERSION" \
+                https://github.com/lustre/lustre-release.git /tmp/lustre-src
+              mkdir -p /usr/include/linux/lustre
+              cp /tmp/lustre-src/lustre/include/uapi/linux/lustre/*.h /usr/include/linux/lustre/
+              ldconfig
+              cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DENABLE_LUSTRE=ON
+              # Without liblustreapi the HAVE_LLAPI_* paths compile out and the
+              # build would pass while covering less than it claims, so require
+              # the probes to have succeeded before trusting the result.
+              grep -q "^LUSTREAPI:FILEPATH=/" /build/CMakeCache.txt
+              grep -q "^HAVE_LLAPI_LAYOUT:INTERNAL=1" /build/CMakeCache.txt
+              grep -q "^HAVE_LLAPI_FILE_CREATE:INTERNAL=1" /build/CMakeCache.txt
+              cmake --build /build -j"$(nproc)"
+            '
+
+  # Compile the HPSS_SUPPORT branches.  linux/hpssfs.h is not distributed
+  # publicly, so this builds against the stand-in under .github: it proves our
+  # own code still compiles, not that it agrees with HPSS.  The header is the
+  # whole dependency -- one ioctl constant -- and the build fails outright
+  # without it, so this cannot pass while skipping the gated code.
+  hpss:
+    name: compile hpss
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: build
+          load: true
+          tags: mpifileutils:toolchain
+          cache-from: type=gha,scope=default-amd64
+
+      - name: Build with ENABLE_HPSS=ON
+        run: |
+          docker run --rm -v "$PWD":/src:ro mpifileutils:toolchain \
+            bash -euo pipefail -c '
+              cp /src/.github/hpss-stub/linux/hpssfs.h /usr/include/linux/
+              cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DENABLE_HPSS=ON >/tmp/cfg.log
+              cat /tmp/cfg.log
+              grep -qE "^-- ENABLE_HPSS: ON$" /tmp/cfg.log
+              cmake --build /build -j"$(nproc)"
+            '

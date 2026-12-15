@@ -7,6 +7,7 @@ Several build variations are described in this section:
 
 - CMake
 - Spack
+- Docker
 - development build with CMake
 - development build with Spack
 
@@ -14,7 +15,7 @@ Several build variations are described in this section:
 CMake
 -------------------------
 
-mpiFileUtils requires CMake 3.1 or higher.
+mpiFileUtils requires CMake 3.5 or higher.
 Before running cmake, ensure that the MPI wrapper scripts like mpicc are loaded in your environment.
 
 The simplest mpiFileUtils install for many users is to build from a release package.
@@ -116,6 +117,99 @@ or to enable all features:
 .. code-block:: Bash
 
     spack install mpifileutils +lustre +gpfs +hpss +experimental
+
+---------------------------
+Docker
+---------------------------
+
+mpiFileUtils includes a multi-stage :code:`Dockerfile` that builds the tools and
+their core dependencies (libcircle, lwgrp, dtcmp) from source,
+then copies the result into a smaller runtime image.
+
+Prebuilt images
+^^^^^^^^^^^^^^^
+
+The :code:`docker` GitHub Actions workflow builds the runtime image and publishes it to
+the GitHub Container Registry under whichever repository the workflow runs in,
+so a fork publishes to its own namespace:
+
+.. code-block:: Bash
+
+   docker pull ghcr.io/hpc/mpifileutils:latest
+
+Images are published for both :code:`linux/amd64` and :code:`linux/arm64` and contain
+a `SLSA provenance attestation <https://docs.docker.com/build/metadata/attestations/slsa-provenance/>`_.
+
+:code:`main` publishes :code:`:main`,
+a release tag such as :code:`v1.2.3` publishes :code:`:1.2.3` and :code:`:1.2`,
+and every build is additionally tagged :code:`:sha-<short-commit>`.
+Branches under :code:`feature/` publish under their own branch name
+(:code:`:feature-docker` and so on).
+:code:`:latest` moves only for a release tag that is the highest release in the
+repository, so it always names the newest release rather than the development
+tip, and a backport tag cut after a newer release does not take it.
+Pull requests build and test the image without publishing it.
+
+Running the tools
+^^^^^^^^^^^^^^^^^
+
+Run the container as your own user and bind-mount the data to work on:
+
+.. code-block:: Bash
+
+   docker run --rm -it \
+     --user "$(id -u):$(id -g)" \
+     -v "$PWD:/workspace" \
+     ghcr.io/hpc/mpifileutils:latest \
+     mpirun -np 2 dcp /workspace/src /workspace/dst
+
+The image sets its working directory to :code:`/workspace`.
+Files created under the mount are owned by the user that ran the container.
+
+For an interactive shell with the tools on :code:`PATH`:
+
+.. code-block:: Bash
+
+   docker run --rm -it \
+     --user "$(id -u):$(id -g)" \
+     -v "$PWD:/workspace" \
+     ghcr.io/hpc/mpifileutils:latest
+
+Running as root is possible, but OpenMPI may require an extra environment flag:
+
+.. code-block:: Bash
+
+   docker run --rm -it \
+     -e OMPI_ALLOW_RUN_AS_ROOT=1 \
+     -e OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 \
+     -v "$PWD:/workspace" \
+     ghcr.io/hpc/mpifileutils:latest \
+     mpirun -np 2 dcp /workspace/src /workspace/dst
+
+Building the image
+^^^^^^^^^^^^^^^^^^
+
+To build with the shipped defaults (:code:`Release`, all optional features off):
+
+.. code-block:: Bash
+
+   docker build -t mpifileutils:local .
+
+All CMake settings (build type, feature flags, compiler flags) come from a
+CMake initial-cache file at :code:`cmake/build-options.cmake`.
+The Dockerfile loads it with :code:`cmake -C` before :code:`CMakeLists.txt` is read,
+so it can set any CMake cache variable: :code:`CMAKE_BUILD_TYPE`, :code:`CMAKE_C_FLAGS`,
+:code:`CMAKE_EXE_LINKER_FLAGS`, feature toggles, and so on.
+The Dockerfile passes no :code:`-D` arguments of its own, so that file has full control.
+
+To customize the build, for example from a pipeline in another repository,
+copy your own options file over the default before building:
+
+.. code-block:: Bash
+
+   git clone https://github.com/hpc/mpifileutils
+   cp my-build-options.cmake mpifileutils/cmake/build-options.cmake
+   docker build -t mpifileutils:custom mpifileutils/
 
 ----------------------------
 Development build with CMake
