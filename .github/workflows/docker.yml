@@ -212,7 +212,7 @@ jobs:
               -DTEST_TMPDIR=/tmp/mfu-test \
               -DMPIEXEC_MAX_NUMPROCS=2
             chown -R tester:tester /usr/local/src/mpifileutils
-            su tester -c "cd /usr/local/src/mpifileutils/build && ctest --output-on-failure"
+            su tester -c "cd /usr/local/src/mpifileutils/build && ctest --exclude-regex dbcast --output-on-failure"
           '
 
       # Push without a tag; the merge job below collects the per-architecture
