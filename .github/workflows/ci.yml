@@ -79,7 +79,6 @@ jobs:
           mkdir -p "${TEST_DIR}"
           cmake -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DWITH_DTCMP_PREFIX="${MFU_DEPS_PREFIX}" \
             -DWITH_LibCircle_PREFIX="${MFU_DEPS_PREFIX}" \
             -DWITH_LibArchive_PREFIX="${MFU_DEPS_PREFIX}" \
