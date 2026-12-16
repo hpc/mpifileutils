@@ -133,7 +133,7 @@ static size_t list_elem_pack2_size(int detail, uint64_t chars, const elem_t* ele
 {
     size_t size;
     if (detail) {
-        size = 2 * 4 + chars + 0 * 4 + 11 * 8;
+        size = 2 * 4 + chars + 0 * 4 + 12 * 8;
     }
     else {
         size = 2 * 4 + chars + 1 * 4;
@@ -187,6 +187,7 @@ static size_t list_elem_pack2(void* buf, int detail, uint64_t chars, const elem_
         mfu_pack_uint64(&ptr, elem->ctime_nsec);
         mfu_pack_uint64(&ptr, elem->size);
         mfu_pack_uint64(&ptr, elem->blocks);
+        mfu_pack_uint64(&ptr, elem->ino);
     }
     else {
         /* just have the file type */
@@ -243,6 +244,7 @@ static size_t list_elem_unpack2(const void* buf, elem_t* elem)
         mfu_unpack_uint64(&ptr, &elem->ctime_nsec);
         mfu_unpack_uint64(&ptr, &elem->size);
         mfu_unpack_uint64(&ptr, &elem->blocks);
+        mfu_unpack_uint64(&ptr, &elem->ino);
         /* use mode to set file type */
         elem->type = mfu_flist_mode_to_filetype((mode_t)elem->mode);
     }
@@ -357,6 +359,7 @@ static void list_insert_copy(flist_t* flist, elem_t* src)
     elem->ctime_nsec = src->ctime_nsec;
     elem->size       = src->size;
     elem->blocks      = src->blocks;   
+    elem->ino        = src->ino;
 
 #ifdef DAOS_SUPPORT
     elem->obj_id_lo  = src->obj_id_lo;
@@ -406,6 +409,7 @@ void mfu_flist_insert_stat(flist_t* flist, const char* fpath, mode_t mode, const
 
         elem->size  = (uint64_t) sb->st_size;
         elem->blocks = (uint64_t) sb->st_blocks;
+        elem->ino   = (uint64_t) sb->st_ino;
 
         /* TODO: link to user and group names? */
     }
@@ -1017,6 +1021,17 @@ uint64_t mfu_flist_file_get_blocks(mfu_flist bflist, uint64_t idx)
     return ret;
 }
 
+uint64_t mfu_flist_file_get_ino(mfu_flist bflist, uint64_t idx)
+{
+    uint64_t ret = (uint64_t) 0;
+    flist_t* flist = (flist_t*) bflist;
+    elem_t* elem = list_get_elem(flist, idx);
+    if (elem != NULL && flist->detail) {
+        ret = elem->ino;
+    }
+    return ret;
+}
+
 const char* mfu_flist_file_get_username(mfu_flist bflist, uint64_t idx)
 {
     const char* ret = NULL;
@@ -1211,6 +1226,16 @@ void mfu_flist_file_set_blocks(mfu_flist bflist, uint64_t idx, uint64_t blocks)
     return;
 }
 
+void mfu_flist_file_set_ino(mfu_flist bflist, uint64_t idx, uint64_t ino)
+{
+    flist_t* flist = (flist_t*) bflist;
+    elem_t* elem = list_get_elem(flist, idx);
+    if (elem != NULL) {
+        elem->ino = ino;
+    }
+    return;
+}
+
 mfu_flist mfu_flist_subset(mfu_flist src)
 {
     /* allocate a new file list */
@@ -1393,6 +1418,7 @@ uint64_t mfu_flist_file_create(mfu_flist bflist)
     elem->ctime      = 0;
     elem->ctime_nsec = 0;
     elem->size       = 0;
+    elem->ino        = 0;
 
     /* for DAOS */
 #ifdef DAOS_SUPPORT
