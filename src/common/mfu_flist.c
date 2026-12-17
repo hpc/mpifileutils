@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h> /* major / minor */
 #if !defined(__linux__)
 #undef DCOPY_USE_XATTRS
 #endif
@@ -106,6 +107,18 @@ mfu_filetype mfu_flist_mode_to_filetype(mode_t mode)
     else if (S_ISLNK(mode)) {
         type = MFU_TYPE_LINK;
     }
+    else if (S_ISSOCK(mode)) {
+        type = MFU_TYPE_SOCKET;
+    }
+    else if (S_ISBLK(mode)) {
+        type = MFU_TYPE_BLOCK_DEVICE;
+    }
+    else if (S_ISCHR(mode)) {
+        type = MFU_TYPE_CHARACTER_DEVICE;
+    }
+    else if (S_ISFIFO(mode)) {
+        type = MFU_TYPE_FIFO;
+    }
     else {
         /* unknown file type */
         type = MFU_TYPE_UNKNOWN;
@@ -133,7 +146,7 @@ static size_t list_elem_pack2_size(int detail, uint64_t chars, const elem_t* ele
 {
     size_t size;
     if (detail) {
-        size = 2 * 4 + chars + 0 * 4 + 11 * 8;
+        size = 2 * 4 + chars + 0 * 4 + 12 * 8;
     }
     else {
         size = 2 * 4 + chars + 1 * 4;
@@ -187,6 +200,7 @@ static size_t list_elem_pack2(void* buf, int detail, uint64_t chars, const elem_
         mfu_pack_uint64(&ptr, elem->ctime_nsec);
         mfu_pack_uint64(&ptr, elem->size);
         mfu_pack_uint64(&ptr, elem->blocks);
+        mfu_pack_uint64(&ptr, elem->rdev);
     }
     else {
         /* just have the file type */
@@ -243,6 +257,7 @@ static size_t list_elem_unpack2(const void* buf, elem_t* elem)
         mfu_unpack_uint64(&ptr, &elem->ctime_nsec);
         mfu_unpack_uint64(&ptr, &elem->size);
         mfu_unpack_uint64(&ptr, &elem->blocks);
+        mfu_unpack_uint64(&ptr, &elem->rdev);
         /* use mode to set file type */
         elem->type = mfu_flist_mode_to_filetype((mode_t)elem->mode);
     }
@@ -356,7 +371,8 @@ static void list_insert_copy(flist_t* flist, elem_t* src)
     elem->ctime      = src->ctime;
     elem->ctime_nsec = src->ctime_nsec;
     elem->size       = src->size;
-    elem->blocks      = src->blocks;   
+    elem->blocks     = src->blocks;
+    elem->rdev       = src->rdev;
 
     /* append element to tail of linked list */
     mfu_flist_insert_elem(flist, elem);
@@ -401,6 +417,7 @@ void mfu_flist_insert_stat(flist_t* flist, const char* fpath, mode_t mode, const
 
         elem->size  = (uint64_t) sb->st_size;
         elem->blocks = (uint64_t) sb->st_blocks;
+        elem->rdev = (uint64_t) sb->st_rdev;
 
         /* TODO: link to user and group names? */
     }
@@ -1010,6 +1027,17 @@ uint64_t mfu_flist_file_get_blocks(mfu_flist bflist, uint64_t idx)
     return ret;
 }
 
+uint64_t mfu_flist_file_get_rdev(mfu_flist bflist, uint64_t idx)
+{
+    uint64_t ret = (uint64_t) - 1;
+    flist_t* flist = (flist_t*) bflist;
+    elem_t* elem = list_get_elem(flist, idx);
+    if (elem != NULL && flist->detail) {
+        ret = elem->rdev;
+    }
+    return ret;
+}
+
 const char* mfu_flist_file_get_username(mfu_flist bflist, uint64_t idx)
 {
     const char* ret = NULL;
@@ -1204,6 +1232,16 @@ void mfu_flist_file_set_blocks(mfu_flist bflist, uint64_t idx, uint64_t blocks)
     return;
 }
 
+void mfu_flist_file_set_rdev(mfu_flist bflist, uint64_t idx, uint64_t rdev)
+{
+    flist_t* flist = (flist_t*) bflist;
+    elem_t* elem = list_get_elem(flist, idx);
+    if (elem != NULL) {
+        elem->rdev = rdev;
+    }
+    return;
+}
+
 mfu_flist mfu_flist_subset(mfu_flist src)
 {
     /* allocate a new file list */
@@ -1386,6 +1424,8 @@ uint64_t mfu_flist_file_create(mfu_flist bflist)
     elem->ctime      = 0;
     elem->ctime_nsec = 0;
     elem->size       = 0;
+    elem->blocks     = 0;
+    elem->rdev       = 0;
 
     /* for DAOS */
 #ifdef DAOS_SUPPORT
@@ -1690,14 +1730,23 @@ static void print_file(mfu_flist flist, uint64_t idx)
         char mode_format[11];
         mfu_format_mode(mode, mode_format);
 
-        double size_tmp;
-        const char* size_units;
-        mfu_format_bytes(size, &size_tmp, &size_units);
+        if (S_ISCHR(mode) || S_ISBLK(mode)) {
+            dev_t rdev = (dev_t) mfu_flist_file_get_rdev(flist, idx);
+            printf("%s %s %s %4u, %u     %s %s\n",
+                   mode_format, username, groupname,
+                   (unsigned int) major(rdev), (unsigned int) minor(rdev), modify_s, file
+                  );
+        }
+        else {
+            double size_tmp;
+            const char* size_units;
+            mfu_format_bytes(size, &size_tmp, &size_units);
 
-        printf("%s %s %s %7.3f %3s %s %s\n",
-               mode_format, username, groupname,
-               size_tmp, size_units, modify_s, file
-              );
+            printf("%s %s %s %7.3f %3s %s %s\n",
+                   mode_format, username, groupname,
+                   size_tmp, size_units, modify_s, file
+                  );
+        }
 #if 0
         printf("%s %s %s A%s M%s C%s %lu %s\n",
                mode_format, username, groupname,

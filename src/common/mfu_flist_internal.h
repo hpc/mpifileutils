@@ -42,6 +42,8 @@ typedef struct list_elem {
     uint64_t size;          /* file size in bytes */
     uint64_t blocks;        /* allocated 512-byte blocks */
     struct list_elem* next; /* pointer to next item */
+    /* vars for special files */
+    uint64_t rdev;          /* device ID for character and block devices */
     /* vars for a non-posix DAOS copy */
     uint64_t obj_id_lo;
     uint64_t obj_id_hi;
