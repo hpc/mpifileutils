@@ -1159,6 +1159,198 @@ bool mfu_is_lustre(const char* path)
     return is_lustre;
 }
 
+#ifdef LUSTRE_SUPPORT
+/* get the MDT index of fid using directory dir on the same file system,
+ * returns -errno on error */
+static int get_mdt_index_by_fid(const char* dir, const struct lu_fid* fid)
+{
+    int fd = mfu_open(dir, O_RDONLY | O_DIRECTORY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        return -errno;
+    }
+
+    int mdt_index;
+    int rc = llapi_get_mdt_index_by_fid(fd, fid, &mdt_index);
+    mfu_close(dir, fd);
+    if (rc < 0) {
+        return rc;
+    }
+    return mdt_index;
+}
+#endif
+
+/* get the MDT index of the path provided,
+ * returns -1 on error or if not on lustre */
+int mfu_get_mdt_index(const char* path, mode_t mode)
+{
+#ifdef LUSTRE_SUPPORT
+    struct lu_fid fid;
+    int rc = llapi_path2fid(path, &fid);
+    if (rc != 0) {
+        if (mfu_is_lustre(path)) {
+            MFU_LOG(MFU_LOG_ERR, "Failed to get the FID of: `%s' (errno=%d %s)",
+                path, -rc, strerror(-rc)
+            );
+        }
+        return -1;
+    }
+
+    /* map the FID to its MDT */
+    mfu_path* parent = mfu_path_from_str(path);
+    mfu_path_dirname(parent);
+    char* dir_path = mfu_path_strdup(parent);
+    mfu_path_delete(&parent);
+    int mdt_index = get_mdt_index_by_fid(dir_path, &fid);
+    mfu_free(&dir_path);
+
+    /* top-level directory, parent is not on Lustre */
+    if (mdt_index == -ENOTTY && S_ISDIR(mode)) {
+        mdt_index = get_mdt_index_by_fid(path, &fid);
+    }
+
+    if (mdt_index < 0) {
+        MFU_LOG(MFU_LOG_ERR, "Failed to get the MDT index of: `%s' (errno=%d %s)",
+            path, -mdt_index, strerror(-mdt_index)
+        );
+        return -1;
+    }
+    return mdt_index;
+#endif
+
+    return -1;
+}
+
+/* get the list of OST indices of the path provided,
+ * returns -1 on error or if not on lustre */
+int mfu_get_ost_indices(const char* path, uint64_t** ost_indices, uint64_t* count)
+{
+    *ost_indices = NULL;
+    *count = 0;
+
+#ifdef LUSTRE_SUPPORT
+/* Lustre 2.7+: use the llapi_layout API */
+#if defined(HAVE_LLAPI_LAYOUT)
+    struct llapi_layout *layout = llapi_layout_get_by_path(path, 0);
+    if (layout == NULL) {
+        int err = errno;
+        if (mfu_is_lustre(path)) {
+            MFU_LOG(MFU_LOG_ERR, "Failed to get the layout of: `%s' (errno=%d %s)",
+                path, err, strerror(err)
+            );
+        }
+        return -1;
+    }
+
+    /* walk each component of the layout (PFL and mirrors) */
+    int rc = 0;
+
+/* Lustre 2.10+: composite layouts, start at the first component */
+#if defined(HAVE_LLAPI_LAYOUT_COMP)
+    rc = llapi_layout_comp_use(layout, LLAPI_LAYOUT_COMP_USE_FIRST);
+#endif
+    while (rc == 0) {
+        /* skip components that have not been instantiated */
+        bool init = true;
+#if defined(HAVE_LLAPI_LAYOUT_COMP)
+        uint32_t flags = 0;
+        llapi_layout_comp_flags_get(layout, &flags);
+        init = !llapi_layout_is_composite(layout) || (flags & LCME_FL_INIT);
+#endif
+
+#ifdef LOV_PATTERN_F_RELEASED
+        /* HSM released files have no OST objects */
+        uint64_t pattern = 0;
+        llapi_layout_pattern_get(layout, &pattern);
+        if (pattern & LOV_PATTERN_F_RELEASED) {
+            init = false;
+        }
+#endif
+
+        /* skip special stripe counts like LLAPI_LAYOUT_DEFAULT,
+         * which is returned for data-on-MDT */
+        uint64_t stripe_count = 0;
+        llapi_layout_stripe_count_get(layout, &stripe_count);
+        if (init && stripe_count > 0 && stripe_count < LLAPI_LAYOUT_IDX_MAX) {
+            *ost_indices = (uint64_t*) realloc(*ost_indices, (*count + stripe_count) * sizeof(uint64_t));
+            if (*ost_indices == NULL) {
+                MFU_ABORT(-1, "Failed to allocate list of OST indices");
+            }
+
+            /* skip stripes that have not been assigned an OST */
+            uint64_t i;
+            for (i = 0; i < stripe_count; i++) {
+                uint64_t index;
+                if (llapi_layout_ost_index_get(layout, i, &index) == 0 && index < LLAPI_LAYOUT_IDX_MAX) {
+                    (*ost_indices)[*count] = index;
+                    (*count)++;
+                }
+            }
+        }
+
+#if defined(HAVE_LLAPI_LAYOUT_COMP)
+        rc = llapi_layout_comp_use(layout, LLAPI_LAYOUT_COMP_USE_NEXT);
+
+/* before Lustre 2.10: only one plain layout, so stop here */
+#else
+        break;
+#endif
+    }
+
+    llapi_layout_free(layout);
+
+    return 0;
+
+/* before Lustre 2.7: read the raw lov_user_md, plain layouts only */
+#elif defined(HAVE_LLAPI_FILE_GET_STRIPE)
+    int lumsz = lov_user_md_size(LOV_MAX_STRIPE_COUNT, LOV_USER_MAGIC_V3);
+    struct lov_user_md *lum = malloc(lumsz);
+    if (lum == NULL) {
+        return -1;
+    }
+
+    int rc = llapi_file_get_stripe(path, lum);
+    if (rc) {
+        if (mfu_is_lustre(path)) {
+            MFU_LOG(MFU_LOG_ERR, "Failed to get the layout of: `%s' (errno=%d %s)",
+                path, -rc, strerror(-rc)
+            );
+        }
+        free(lum);
+        return -1;
+    }
+
+    struct lov_user_ost_data_v1 *objects = lum->lmm_objects;
+    if (lum->lmm_magic == LOV_USER_MAGIC_V3) {
+        objects = ((struct lov_user_md_v3*) lum)->lmm_objects;
+    }
+
+#ifdef LOV_PATTERN_F_RELEASED
+    /* HSM released files have no OST objects */
+    if (lum->lmm_pattern & LOV_PATTERN_F_RELEASED) {
+        free(lum);
+        return 0;
+    }
+#endif
+
+    *count = lum->lmm_stripe_count;
+    *ost_indices = (uint64_t*) MFU_MALLOC(*count * sizeof(uint64_t));
+    uint64_t i;
+    for (i = 0; i < *count; i++) {
+        (*ost_indices)[i] = objects[i].l_ost_idx;
+    }
+    free(lum);
+
+    return 0;
+#else
+    fprintf(stderr, "Unexpected Lustre version.\n");
+    fflush(stderr);
+    MPI_Abort(MPI_COMM_WORLD, 1);
+#endif
+#endif
+
+    return -1;
+}
+
 static bool             mfu_mi_list_initialized = false;
 static struct list_head mfu_mi_list;
 

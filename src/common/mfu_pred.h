@@ -90,6 +90,24 @@ int MFU_PRED_USER  (mfu_flist flist, uint64_t idx, void* arg);
  * units may also be appended, e.g., "+2GB" */
 int MFU_PRED_SIZE  (mfu_flist flist, uint64_t idx, void* arg);
 
+/* list of target MDT or OST indices */
+typedef struct {
+    uint64_t count;
+    uint64_t list[];
+} mfu_pred_index_list;
+
+/* parse a list of target indices, e.g., "0,2", returns NULL if invalid,
+ * the returned list is a single allocation that can be freed with mfu_free */
+mfu_pred_index_list* mfu_pred_create_index_list(const char* str);
+
+/* tests the MDT index of an element,
+ * arg to mfu_pred_add should be a list from mfu_pred_index_list_new */
+int MFU_PRED_MDT (mfu_flist flist, uint64_t idx, void* arg);
+
+/* tests whether any stripe of a regular file is on an OST,
+ * arg to mfu_pred_add should be a list from mfu_pred_index_list_new */
+int MFU_PRED_OST (mfu_flist flist, uint64_t idx, void* arg);
+
 /* tests whether the element was accessed in the last N minutes,
  * arg to mfu_pred_add should be a struct returned from mfu_pred_relative */
 int MFU_PRED_AMIN(mfu_flist flist, uint64_t idx, void* arg);
