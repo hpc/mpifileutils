@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <string.h>
+#include <stdint.h>
 #include <libgen.h>
 #include <fnmatch.h>
 #include <sys/time.h>
@@ -284,6 +285,101 @@ int MFU_PRED_SIZE (mfu_flist flist, uint64_t idx, void* arg)
         }
     }
 
+    return ret;
+}
+
+mfu_pred_index_list* mfu_pred_create_index_list(const char* str)
+{
+    /* only digits and commas, with no empty entries */
+    size_t len = strlen(str);
+    if (len == 0 || strspn(str, "0123456789,") != len ||
+        str[0] == ',' || str[len - 1] == ',' || strstr(str, ",,") != NULL)
+    {
+        return NULL;
+    }
+
+    uint64_t count = 1;
+    const char* c;
+    for (c = str; *c != '\0'; c++) {
+        if (*c == ',') {
+            count++;
+        }
+    }
+
+    /* allocate the count and list as a single block,
+     * so that mfu_pred_free can release it with mfu_free */
+    mfu_pred_index_list* list = (mfu_pred_index_list*) MFU_MALLOC(
+        sizeof(mfu_pred_index_list) + count * sizeof(uint64_t));
+    list->count = count;
+
+    /* indices must fit in 32 bits */
+    const char* start = str;
+    uint64_t i;
+    for (i = 0; i < count; i++) {
+        char* end;
+        unsigned long long val = strtoull(start, &end, 10);
+        if (val > UINT32_MAX) {
+            mfu_free(&list);
+            return NULL;
+        }
+        list->list[i] = (uint64_t) val;
+        start = end + 1;
+    }
+
+    return list;
+}
+
+/* return 1 if index is in list */
+static int index_in_list(const mfu_pred_index_list* list, uint64_t index)
+{
+    uint64_t i;
+    for (i = 0; i < list->count; i++) {
+        if (list->list[i] == index) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int MFU_PRED_MDT (mfu_flist flist, uint64_t idx, void* arg)
+{
+    const char* name = mfu_flist_file_get_name(flist, idx);
+    mode_t mode = (mode_t) mfu_flist_file_get_mode(flist, idx);
+
+    int mdt_index = mfu_get_mdt_index(name, mode);
+    if (mdt_index < 0) {
+        return 0;
+    }
+
+    return index_in_list((const mfu_pred_index_list*) arg, (uint64_t) mdt_index);
+}
+
+int MFU_PRED_OST (mfu_flist flist, uint64_t idx, void* arg)
+{
+    /* only regular files have OST objects */
+    mode_t mode = (mode_t) mfu_flist_file_get_mode(flist, idx);
+    if (! S_ISREG(mode)) {
+        return 0;
+    }
+
+    const char* name = mfu_flist_file_get_name(flist, idx);
+
+    uint64_t* ost_indices = NULL;
+    uint64_t count = 0;
+    if (mfu_get_ost_indices(name, &ost_indices, &count) != 0) {
+        return 0;
+    }
+
+    int ret = 0;
+    uint64_t i;
+    for (i = 0; i < count; i++) {
+        if (index_in_list((const mfu_pred_index_list*) arg, ost_indices[i])) {
+            ret = 1;
+            break;
+        }
+    }
+
+    mfu_free(&ost_indices);
     return ret;
 }
 

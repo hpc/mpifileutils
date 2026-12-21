@@ -187,6 +187,9 @@ static void print_usage(void)
     printf("  --size N       - size is N bytes.  Supports attached units like KB, MB, GB\n");
     printf("  --type C       - of type C: d=dir, f=file, l=symlink\n");
     printf("\n");
+    printf("  --mdt INDEX,...  - on Lustre MDT INDEX, e.g., 0,2\n");
+    printf("  --ost INDEX,...  - has a stripe on Lustre OST INDEX, e.g., 0,2\n");
+    printf("\n");
     printf("  Tests with N can use -N (less than N), N (exactly N), +N (more than N)\n");
     printf("\n");
     printf("Actions:\n");
@@ -345,6 +348,9 @@ int main (int argc, char** argv)
         { "regex",    required_argument, NULL, 'r' },
         { "size",     required_argument, NULL, 's' },
         { "type",     required_argument, NULL, 'T' },
+
+        { "mdt",      required_argument, NULL, 'X'},
+        { "ost",      required_argument, NULL, 'O'},
 
         { "print",    no_argument,       NULL, 'p' },
         { "exec",     required_argument, NULL, 'e' },
@@ -533,6 +539,33 @@ int main (int argc, char** argv)
                 }
     	        exit(1);
             }
+    	    break;
+    	case 'X':
+    	case 'O':
+#ifndef LUSTRE_SUPPORT
+    	    if (rank == 0) {
+    	        MFU_LOG(MFU_LOG_ERR, "--mdt and --ost require Lustre support");
+    	    }
+    	    usage = 1;
+#endif
+    	    {
+    	        const char* option = "--ost";
+    	        mfu_pred_fn predicate = MFU_PRED_OST;
+    	        if (c == 'X') {
+    	            option = "--mdt";
+    	            predicate = MFU_PRED_MDT;
+    	        }
+
+    	        mfu_pred_index_list* indices = mfu_pred_create_index_list(optarg);
+    	        if (indices == NULL) {
+    	            if (rank == 0) {
+    	                MFU_LOG(MFU_LOG_ERR, "Invalid %s `%s'", option, optarg);
+    	            }
+    	            usage = 1;
+    	        } else {
+    	            mfu_pred_add(pred_head, predicate, indices);
+    	        }
+    	    }
     	    break;
         case 'i':
             inputname = MFU_STRDUP(optarg);

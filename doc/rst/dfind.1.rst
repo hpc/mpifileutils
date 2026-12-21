@@ -11,7 +11,7 @@ DESCRIPTION
 
 Parallel MPI application to filter a list of files according to an expression.
 
-dfind provides functionality similar to :manpage:`find(1)`.
+dfind provides functionality similar to :manpage:`find(1)` and :manpage:`lfs-find(1)`.
 
 The file list can be obtained by either walking one or more paths provided on the command line or through an input list.
 
@@ -147,6 +147,18 @@ Numeric arguments can be specified as:
    +---+---------------+
    | s | socket        |
    +---+---------------+
+
+.. option:: --mdt INDEX,...
+
+   File or directory is on a Lustre MDT with the given INDEX, e.g., '2'.
+   Multiple MDTs can be given as comma-delimited values, e.g., '0,2'.
+   Requires Lustre support.
+
+.. option:: --ost INDEX,...
+
+   Regular file has a stripe on a Lustre OST with the given INDEX, e.g., '2'.
+   Multiple OSTs can be given as comma-delimited values, e.g., '0,2'.
+   Requires Lustre support.
 
 ACTIONS
 -------

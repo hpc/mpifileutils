@@ -284,6 +284,14 @@ void mfu_stripe_set(const char *path, uint64_t stripe_size, int stripe_count);
 /* return true if path is on lustre, false otherwise */
 bool mfu_is_lustre(const char* path);
 
+/* get the MDT index of the path provided, mode is its st_mode,
+ * returns -1 on error or if not on lustre */
+int mfu_get_mdt_index(const char* path, mode_t mode);
+
+/* get the list of OST indices of the path provided,
+ * returns -1 on error or if not on lustre */
+int mfu_get_ost_indices(const char* path, uint64_t** ost_indices, uint64_t* count);
+
 /* return true if path is on hpss, false otherwise */
 bool mfu_is_hpss(const char* path);
 
