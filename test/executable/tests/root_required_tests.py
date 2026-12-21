@@ -2,6 +2,7 @@
 
 import os
 import pwd
+import stat
 import grp
 import time
 import random
@@ -143,6 +144,56 @@ class RootTests(common.TestCase):
             src_stat.st_mtime_ns,
             msg="Modification timestamp not preserved in copied file.",
         )
+
+    def device_test_template(self, cp_cmd, file_type, is_type, major, minor):
+
+        # set up directories to test on
+        common.create_empty_directories(self.src_dirpath, self.dest_dirpath)
+
+        # create device node in source
+        os.mknod(self.src_tempfilepath, file_type | 0o644, os.makedev(major, minor))
+
+        # run cp_cmd
+        self.run_distributed_successfully(
+            cp_cmd, self.src_tempfilepath, self.dest_tempfilepath
+        )
+
+        # CHECK: destination exists and is the same file type with the same
+        # device numbers
+        self.assertTrue(
+            os.path.exists(self.dest_tempfilepath),
+            msg="Copied file does not exist.",
+        )
+        dest_stat = os.stat(self.dest_tempfilepath)
+        self.assertTrue(
+            is_type(dest_stat.st_mode),
+            msg="Copied file is not the correct type.",
+        )
+        self.assertEqual(
+            (os.major(dest_stat.st_rdev), os.minor(dest_stat.st_rdev)),
+            (major, minor),
+            msg="Device numbers not preserved in copied file.",
+        )
+
+    def test_character_device_dcp(self):
+        """Copy character device, preserving major and minor numbers"""
+
+        self.device_test_template("dcp", stat.S_IFCHR, stat.S_ISCHR, 1, 3)
+
+    def test_character_device_dsync(self):
+        """Copy character device, preserving major and minor numbers"""
+
+        self.device_test_template("dsync", stat.S_IFCHR, stat.S_ISCHR, 1, 3)
+
+    def test_block_device_dcp(self):
+        """Copy block device, preserving major and minor numbers"""
+
+        self.device_test_template("dcp", stat.S_IFBLK, stat.S_ISBLK, 7, 0)
+
+    def test_block_device_dsync(self):
+        """Copy block device, preserving major and minor numbers"""
+
+        self.device_test_template("dsync", stat.S_IFBLK, stat.S_ISBLK, 7, 0)
 
 
 if __name__ == "__main__":
