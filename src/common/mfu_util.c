@@ -510,10 +510,20 @@ void mfu_format_mode(mode_t mode, char* buf)
     }
 
     if (S_IXUSR & mode) {
-        buf[3] = 'x';
+        if (S_ISUID & mode) {
+            buf[3] = 's';
+        }
+        else {
+            buf[3] = 'x';
+        }
     }
     else {
-        buf[3] = '-';
+        if (S_ISUID & mode) {
+            buf[3] = 'S';
+        }
+        else {
+            buf[3] = '-';
+        }
     }
 
     if (S_IRGRP & mode) {
@@ -531,10 +541,20 @@ void mfu_format_mode(mode_t mode, char* buf)
     }
 
     if (S_IXGRP & mode) {
-        buf[6] = 'x';
+        if (S_ISGID & mode) {
+            buf[6] = 's';
+        }
+        else {
+            buf[6] = 'x';
+        }
     }
     else {
-        buf[6] = '-';
+        if (S_ISGID & mode) {
+            buf[6] = 'S';
+        }
+        else {
+            buf[6] = '-';
+        }
     }
 
     if (S_IROTH & mode) {
@@ -552,10 +572,20 @@ void mfu_format_mode(mode_t mode, char* buf)
     }
 
     if (S_IXOTH & mode) {
-        buf[9] = 'x';
+        if (S_ISVTX & mode) {
+            buf[9] = 't';
+        }
+        else {
+            buf[9] = 'x';
+        }
     }
     else {
-        buf[9] = '-';
+        if (S_ISVTX & mode) {
+            buf[9] = 'T';
+        }
+        else {
+            buf[9] = '-';
+        }
     }
 
     buf[10] = '\0';

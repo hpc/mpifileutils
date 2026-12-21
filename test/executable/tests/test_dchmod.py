@@ -98,6 +98,26 @@ class TestDCHMOD(common.TestCase):
             msg=f"Permission incorrectly set on {incorrect_permissions}",
         )
 
+    def test_special_bits(self):
+        """Set and clear setuid, setgid, and sticky with symbolic modes"""
+
+        path = os.path.join(self.tmp_tree_base, "tmp0", "tmp0_file")
+
+        # 's' goes with 'u' and 'g', and 't' goes with 'o', as in chmod
+        for start, mode, expected in [
+            (0o755, "u+s", 0o4755),
+            (0o755, "g+s", 0o2755),
+            (0o755, "o+t", 0o1755),
+            (0o755, "o+s", 0o755),
+            (0o755, "u+t", 0o755),
+            (0o7755, "a-s", 0o1755),
+            (0o7755, "a-t", 0o6755),
+        ]:
+            with self.subTest(start=oct(start), mode=mode):
+                os.chmod(path, start)
+                self.run_distributed_successfully("dchmod", "--mode", mode, path)
+                self.assertEqual(oct(os.stat(path).st_mode & 0o7777), oct(expected))
+
 
 if __name__ == "__main__":
     unittest.main()
