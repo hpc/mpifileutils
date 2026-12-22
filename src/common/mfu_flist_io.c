@@ -231,6 +231,9 @@ static size_t list_elem_pack_size(uint64_t version, int detail, int64_t chars)
         if (version >= 5) {
             size += 8;
         }
+        if (version >= 6) {
+            size += 8;
+        }
     }
     else {
         size = chars + 1 * 4;
@@ -262,6 +265,7 @@ static size_t list_elem_pack(void* buf, int detail, uint64_t chars, const elem_t
         mfu_pack_io_uint64(&ptr, elem->ctime_nsec);
         mfu_pack_io_uint64(&ptr, elem->size);
         mfu_pack_io_uint64(&ptr, elem->blocks);
+        mfu_pack_io_uint64(&ptr, elem->ino);
     }
     else {
         /* just have the file type */
@@ -305,6 +309,10 @@ static size_t list_elem_unpack(const void* buf, uint64_t version, int detail, ui
         elem->blocks = 0;
         if (version >= 5) {
             mfu_unpack_io_uint64(&ptr, &elem->blocks);
+        }
+        elem->ino = 0;
+        if (version >= 6) {
+            mfu_unpack_io_uint64(&ptr, &elem->ino);
         }
 
         /* use mode to set file type */
@@ -972,6 +980,7 @@ int mfu_flist_read_cache(
  * 4: version, users, user chars, groups, group chars, files, file chars,
  *    list (user, userid), list (group, groupid), list (file, stat)
  * 5: same as 4, with allocated block count in each file stat record
+ * 6: same as 5, with inode number in each file stat record
  * unknown: variable-length ASCII <file>|<type> records, one per line */
 
 /* write each record in ASCII format, terminated with newlines */
