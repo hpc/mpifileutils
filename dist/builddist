@@ -28,7 +28,7 @@ elif [ "$1" == "v0.12.1" ] ; then
     ORGS=(
         "lwgrp"        "llnl" "v1.0.6"
         "dtcmp"        "llnl" "v1.1.5"
-        "libcircle"    "hpc"  "v0.3"
+        "libcircle"    "hpc"  "v0.3.1"
         "mpifileutils" "hpc"  "v0.12.1"
     )
 else
