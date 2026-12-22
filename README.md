@@ -25,6 +25,3 @@ DE-AC05-00OR22725 with the Department of Energy.
 Copyright (c) 2015, DataDirect Networks, Inc.
 
 All rights reserved.
-
-## Build Status
-The current status of the mpiFileUtils master branch is [![Build Status](https://travis-ci.org/hpc/mpifileutils.png?branch=master)](https://travis-ci.org/hpc/mpifileutils).
