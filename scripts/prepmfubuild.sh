@@ -5,7 +5,7 @@ installdir=`pwd`/install
 mkdir deps
 cd deps
 
-  urls=(     https://github.com/hpc/libcircle/releases/download/v0.3/libcircle-0.3.0.tar.gz
+  urls=(     https://github.com/hpc/libcircle/releases/download/v0.3.1/libcircle-0.3.1.tar.gz
              https://github.com/llnl/lwgrp/releases/download/v1.0.6/lwgrp-1.0.6.tar.gz
              https://github.com/llnl/dtcmp/releases/download/v1.1.5/dtcmp-1.1.5.tar.gz
              https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.gz
@@ -25,8 +25,8 @@ cd deps
   done
 
   if [[ rc -eq 0 ]]; then
-      tar -zxf libcircle-0.3.0.tar.gz
-      cd libcircle-0.3.0
+      tar -zxf libcircle-0.3.1.tar.gz
+      cd libcircle-0.3.1
         ./configure --prefix=$installdir
         make install
       cd ..
