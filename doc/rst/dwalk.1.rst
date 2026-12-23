@@ -43,6 +43,16 @@ OPTIONS
 
    Walk file system without stat.
 
+.. option:: -Z, --lazy-stat
+
+   Accept whatever file attributes the file system has cached rather than
+   fetching authoritative ones. This is faster on network file systems,
+   but the results can be wrong: on Lustre the cached allocated block
+   count does not match what the file actually holds. Do not use this
+   option if you depend on allocated space, for example to find sparse
+   files. Requires statx support; without it the option warns and has
+   no effect.
+
 .. option:: -s, --sort FIELD
 
    Sort output by comma-delimited fields (see below).
