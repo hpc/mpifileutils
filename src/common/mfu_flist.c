@@ -231,26 +231,33 @@ static size_t list_elem_unpack2(const void* buf, elem_t* elem)
 #endif
 
     if (detail) {
-        /* extract fields */
-        mfu_unpack_uint64(&ptr, &elem->mode);
-        mfu_unpack_uint64(&ptr, &elem->uid);
-        mfu_unpack_uint64(&ptr, &elem->gid);
+        /* extract fields, narrowing the ones the struct holds in 32 bits */
+        uint64_t val;
+        mfu_unpack_uint64(&ptr, &val);
+        elem->mode = (uint32_t) val;
+        mfu_unpack_uint64(&ptr, &val);
+        elem->uid = (uint32_t) val;
+        mfu_unpack_uint64(&ptr, &val);
+        elem->gid = (uint32_t) val;
         mfu_unpack_uint64(&ptr, &elem->atime);
-        mfu_unpack_uint64(&ptr, &elem->atime_nsec);
+        mfu_unpack_uint64(&ptr, &val);
+        elem->atime_nsec = (uint32_t) val;
         mfu_unpack_uint64(&ptr, &elem->mtime);
-        mfu_unpack_uint64(&ptr, &elem->mtime_nsec);
+        mfu_unpack_uint64(&ptr, &val);
+        elem->mtime_nsec = (uint32_t) val;
         mfu_unpack_uint64(&ptr, &elem->ctime);
-        mfu_unpack_uint64(&ptr, &elem->ctime_nsec);
+        mfu_unpack_uint64(&ptr, &val);
+        elem->ctime_nsec = (uint32_t) val;
         mfu_unpack_uint64(&ptr, &elem->size);
         mfu_unpack_uint64(&ptr, &elem->blocks);
         /* use mode to set file type */
-        elem->type = mfu_flist_mode_to_filetype((mode_t)elem->mode);
+        elem->type = (uint8_t) mfu_flist_mode_to_filetype((mode_t)elem->mode);
     }
     else {
         /* only have type */
         uint32_t type;
         mfu_unpack_uint32(&ptr, &type);
-        elem->type = (mfu_filetype) type;
+        elem->type = (uint8_t) type;
     }
 
     size_t bytes = (size_t)(ptr - start);
@@ -387,22 +394,22 @@ void mfu_flist_insert_stat(flist_t* flist, const char* fpath, mode_t mode, const
     /* copy stat info */
     if (sb != NULL) {
         elem->detail = 1;
-        elem->mode  = (uint64_t) sb->st_mode;
-        elem->uid   = (uint64_t) sb->st_uid;
-        elem->gid   = (uint64_t) sb->st_gid;
+        elem->mode  = (uint32_t) sb->st_mode;
+        elem->uid   = (uint32_t) sb->st_uid;
+        elem->gid   = (uint32_t) sb->st_gid;
 
         uint64_t secs, nsecs;
         mfu_stat_get_atimes(sb, &secs, &nsecs);
         elem->atime      = secs;
-        elem->atime_nsec = nsecs;
+        elem->atime_nsec = (uint32_t) nsecs;
 
         mfu_stat_get_mtimes(sb, &secs, &nsecs);
         elem->mtime      = secs;
-        elem->mtime_nsec = nsecs;
+        elem->mtime_nsec = (uint32_t) nsecs;
 
         mfu_stat_get_ctimes(sb, &secs, &nsecs);
         elem->ctime      = secs;
-        elem->ctime_nsec = nsecs;
+        elem->ctime_nsec = (uint32_t) nsecs;
 
         elem->size  = (uint64_t) sb->st_size;
         elem->blocks = (uint64_t) sb->st_blocks;
@@ -1106,7 +1113,7 @@ void mfu_flist_file_set_mode(mfu_flist bflist, uint64_t idx, uint64_t mode)
     flist_t* flist = (flist_t*) bflist;
     elem_t* elem = list_get_elem(flist, idx);
     if (elem != NULL) {
-        elem->mode = mode;
+        elem->mode = (uint32_t) mode;
     }
     return;
 }
@@ -1116,7 +1123,7 @@ void mfu_flist_file_set_uid(mfu_flist bflist, uint64_t idx, uint64_t uid)
     flist_t* flist = (flist_t*) bflist;
     elem_t* elem = list_get_elem(flist, idx);
     if (elem != NULL) {
-        elem->uid = uid;
+        elem->uid = (uint32_t) uid;
     }
     return;
 }
@@ -1126,7 +1133,7 @@ void mfu_flist_file_set_gid(mfu_flist bflist, uint64_t idx, uint64_t gid)
     flist_t* flist = (flist_t*) bflist;
     elem_t* elem = list_get_elem(flist, idx);
     if (elem != NULL) {
-        elem->gid = gid;
+        elem->gid = (uint32_t) gid;
     }
     return;
 }
@@ -1146,7 +1153,7 @@ void mfu_flist_file_set_atime_nsec(mfu_flist bflist, uint64_t idx, uint64_t atim
     flist_t* flist = (flist_t*) bflist;
     elem_t* elem = list_get_elem(flist, idx);
     if (elem != NULL) {
-        elem->atime_nsec = atime_nsec;
+        elem->atime_nsec = (uint32_t) atime_nsec;
     }
     return;
 }
@@ -1166,7 +1173,7 @@ void mfu_flist_file_set_mtime_nsec(mfu_flist bflist, uint64_t idx, uint64_t mtim
     flist_t* flist = (flist_t*) bflist;
     elem_t* elem = list_get_elem(flist, idx);
     if (elem != NULL) {
-        elem->mtime_nsec = mtime_nsec;
+        elem->mtime_nsec = (uint32_t) mtime_nsec;
     }
     return;
 }
@@ -1186,7 +1193,7 @@ void mfu_flist_file_set_ctime_nsec(mfu_flist bflist, uint64_t idx, uint64_t ctim
     flist_t* flist = (flist_t*) bflist;
     elem_t* elem = list_get_elem(flist, idx);
     if (elem != NULL) {
-        elem->ctime_nsec = ctime_nsec;
+        elem->ctime_nsec = (uint32_t) ctime_nsec;
     }
     return;
 }

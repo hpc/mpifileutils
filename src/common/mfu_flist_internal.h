@@ -24,30 +24,48 @@ extern "C" {
  * Define types
  ***************************************/
 
-/* linked list element of stat data used during walk */
+/* linked list element of stat data used during walk
+ *
+ * Fields are sized to what they hold and ordered widest first, which
+ * keeps the struct at 88 bytes rather than 120.  The packed formats are
+ * unchanged: every field below is still written and read as 64 bits. */
 typedef struct list_elem {
     char* file;             /* file name (strdup'd) */
-    int depth;              /* depth within directory tree */
-    mfu_filetype type;    /* type of file object */
-    int detail;             /* flag to indicate whether we have stat data */
-    uint64_t mode;          /* stat mode */
-    uint64_t uid;           /* user id */
-    uint64_t gid;           /* group id */
+    struct list_elem* next; /* pointer to next item */
     uint64_t atime;         /* access time */
-    uint64_t atime_nsec;    /* access time nanoseconds */
     uint64_t mtime;         /* modify time */
-    uint64_t mtime_nsec;    /* modify time nanoseconds */
-    uint64_t ctime;         /* create time */
-    uint64_t ctime_nsec;    /* create time nanoseconds */
+    uint64_t ctime;         /* metadata change time */
     uint64_t size;          /* file size in bytes */
     uint64_t blocks;        /* allocated 512-byte blocks */
-    struct list_elem* next; /* pointer to next item */
+    uint32_t atime_nsec;    /* access time nanoseconds, below 10^9 */
+    uint32_t mtime_nsec;    /* modify time nanoseconds, below 10^9 */
+    uint32_t ctime_nsec;    /* metadata change time nanoseconds, below 10^9 */
+    uint32_t mode;          /* stat mode */
+    uint32_t uid;           /* user id */
+    uint32_t gid;           /* group id */
+    int32_t depth;          /* depth within directory tree */
+    uint8_t type;           /* type of file object, an mfu_filetype */
+    uint8_t detail;         /* flag to indicate whether we have stat data */
 #ifdef DAOS_SUPPORT
     /* vars for a non-posix DAOS copy */
     uint64_t obj_id_lo;
     uint64_t obj_id_hi;
 #endif
 } elem_t;
+
+/* POSIX fixes no width for these, it only requires integer types, and
+ * mode_t is 16 bits on the BSDs.  Every platform we build on reports
+ * them in 32 bits or fewer, so check that here and fail the build on one
+ * that does not, rather than truncate silently.  tv_nsec needs no check:
+ * POSIX bounds it below 10^9. */
+_Static_assert(sizeof(((struct stat*)0)->st_mode) <= sizeof(uint32_t),
+               "st_mode does not fit in elem_t.mode");
+_Static_assert(sizeof(((struct stat*)0)->st_uid) <= sizeof(uint32_t),
+               "st_uid does not fit in elem_t.uid");
+_Static_assert(sizeof(((struct stat*)0)->st_gid) <= sizeof(uint32_t),
+               "st_gid does not fit in elem_t.gid");
+_Static_assert(MFU_TYPE_LINK <= 255,
+               "mfu_filetype does not fit in elem_t.type");
 
 /* holds an array of objects: users, groups, or file data */
 typedef struct {

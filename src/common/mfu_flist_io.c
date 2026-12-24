@@ -291,16 +291,23 @@ static size_t list_elem_unpack(const void* buf, uint64_t version, int detail, ui
     elem->detail = detail;
 
     if (detail) {
-        /* extract fields */
-        mfu_unpack_io_uint64(&ptr, &elem->mode);
-        mfu_unpack_io_uint64(&ptr, &elem->uid);
-        mfu_unpack_io_uint64(&ptr, &elem->gid);
+        /* extract fields, narrowing the ones the struct holds in 32 bits */
+        uint64_t val;
+        mfu_unpack_io_uint64(&ptr, &val);
+        elem->mode = (uint32_t) val;
+        mfu_unpack_io_uint64(&ptr, &val);
+        elem->uid = (uint32_t) val;
+        mfu_unpack_io_uint64(&ptr, &val);
+        elem->gid = (uint32_t) val;
         mfu_unpack_io_uint64(&ptr, &elem->atime);
-        mfu_unpack_io_uint64(&ptr, &elem->atime_nsec);
+        mfu_unpack_io_uint64(&ptr, &val);
+        elem->atime_nsec = (uint32_t) val;
         mfu_unpack_io_uint64(&ptr, &elem->mtime);
-        mfu_unpack_io_uint64(&ptr, &elem->mtime_nsec);
+        mfu_unpack_io_uint64(&ptr, &val);
+        elem->mtime_nsec = (uint32_t) val;
         mfu_unpack_io_uint64(&ptr, &elem->ctime);
-        mfu_unpack_io_uint64(&ptr, &elem->ctime_nsec);
+        mfu_unpack_io_uint64(&ptr, &val);
+        elem->ctime_nsec = (uint32_t) val;
         mfu_unpack_io_uint64(&ptr, &elem->size);
         elem->blocks = 0;
         if (version >= 5) {
@@ -308,10 +315,12 @@ static size_t list_elem_unpack(const void* buf, uint64_t version, int detail, ui
         }
 
         /* use mode to set file type */
-        elem->type = mfu_flist_mode_to_filetype((mode_t)elem->mode);
+        elem->type = (uint8_t) mfu_flist_mode_to_filetype((mode_t)elem->mode);
     }
     else {
-        mfu_unpack_io_uint32(&ptr, &elem->type);
+        uint32_t type;
+        mfu_unpack_io_uint32(&ptr, &type);
+        elem->type = (uint8_t) type;
     }
 
     size_t bytes = (size_t)(ptr - start);
