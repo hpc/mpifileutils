@@ -115,6 +115,7 @@ typedef struct {
     int dereference;    /* flag option to dereference symbolic links */
     int no_atime;       /* flag option to not update the file last acess time */
     int ignore_enoent;  /* flag option to ignore nonexistent paths */
+    int skip_usrgrp;   /* flag option to skip uid/gid to name resolution */
 } mfu_walk_opts_t;
 
 typedef enum {

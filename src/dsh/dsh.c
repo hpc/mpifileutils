@@ -1607,6 +1607,7 @@ static void print_usage(void)
     printf("  -i, --input <file>  - read list from file\n");
     printf("  -o, --output <file> - write processed list to file\n");
     printf("  -l, --lite          - walk file system without stat\n");
+    printf("  -N, --no-usrgrp     - skip uid/gid to user/group name resolution\n");
     printf("  -v, --verbose       - verbose output\n");
     printf("  -h, --help          - print usage\n");
     printf("\n");
@@ -1653,20 +1654,21 @@ int main(int argc, char** argv)
 
     int option_index = 0;
     static struct option long_options[] = {
-        {"file",     1, 0, 'f'},
-        {"input",    1, 0, 'i'},
-        {"output",   1, 0, 'o'},
-        {"lite",     0, 0, 'l'},
-        {"help",     0, 0, 'h'},
-        {"verbose",  0, 0, 'v'},
-        {"text",     0, 0, 't'},
+        {"file",      1, 0, 'f'},
+        {"input",     1, 0, 'i'},
+        {"output",    1, 0, 'o'},
+        {"lite",      0, 0, 'l'},
+        {"no-usrgrp", 0, 0, 'N'},
+        {"help",      0, 0, 'h'},
+        {"verbose",   0, 0, 'v'},
+        {"text",      0, 0, 't'},
         {0, 0, 0, 0}
     };
 
     int usage = 0;
     while (1) {
         int c = getopt_long(
-                    argc, argv, "f:i:o:lhvt",
+                    argc, argv, "f:i:o:lNhvt",
                     long_options, &option_index
                 );
 
@@ -1688,6 +1690,9 @@ int main(int argc, char** argv)
                 break;
             case 'l':
                 walk_opts->use_stat = 0;
+                break;
+            case 'N':
+                walk_opts->skip_usrgrp = 1;
                 break;
             case 'h':
                 usage = 1;
