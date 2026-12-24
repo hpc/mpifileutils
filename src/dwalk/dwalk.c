@@ -323,6 +323,7 @@ static void print_usage(void)
     printf("  -p, --print             - print files to screen\n");
     printf("      --no-atime          - use with -l; do not update the file last access time\n");
     printf("  -L, --dereference       - follow symbolic links\n");
+    printf("  -P, --prune <path>      - do not walk <path>, may be given more than once\n");
     printf("      --progress <N>      - print progress every N seconds\n");
     printf("  -v, --verbose           - verbose output\n");
     printf("  -q, --quiet             - quiet output\n");
@@ -398,6 +399,7 @@ int main(int argc, char** argv)
         {"print",          0, 0, 'p'},
         {"no-atime",       0, 0, 'n'},
         {"dereference",    0, 0, 'L'},
+        {"prune",          1, 0, 'P'},
         {"progress",       1, 0, 'R'},
         {"verbose",        0, 0, 'v'},
         {"quiet",          0, 0, 'q'},
@@ -408,7 +410,7 @@ int main(int argc, char** argv)
     int usage = 0;
     while (1) {
         int c = getopt_long(
-                    argc, argv, "i:o:tls:d:fupLvqhn",
+                    argc, argv, "i:o:tls:d:fupLP:vqhn",
                     long_options, &option_index
                 );
 
@@ -447,6 +449,9 @@ int main(int argc, char** argv)
                 break;
             case 'L':
                 walk_opts->dereference = 1;
+                break;
+            case 'P':
+                mfu_walk_opts_add_prune(walk_opts, optarg);
                 break;
             case 'R':
                 mfu_progress_timeout = atoi(optarg);
@@ -563,6 +568,11 @@ daos_setup_done:
                 MFU_LOG(MFU_LOG_ERR, "Either a <path> or --input is required.");
             }
             usage = 1;
+        }
+
+        /* pruning only has meaning while walking */
+        if (walk_opts->prune_count > 0 && rank == 0) {
+            MFU_LOG(MFU_LOG_WARN, "--prune has no effect when reading a list with --input");
         }
     }
 
